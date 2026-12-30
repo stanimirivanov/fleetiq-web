@@ -1,7 +1,8 @@
 /** @jsxImportSource solid-js */
 import { For, onMount, Show } from 'solid-js';
-import { instant } from './traction-contract.ts';
+import { instant, type Panel } from './traction-contract.ts';
 import {
+  createPanelReadings,
   createTraction,
   type Data,
   type Scope,
@@ -77,37 +78,48 @@ export function Traction(props: Scope & { close: () => void }) {
         <p role="status">{board.message()}</p>
       </Show>
       <Show when={!board.message()}>
-        <p class="snapshot-note">
-          Snapshot · Freshness is shown at each reading’s evaluation time.
-        </p>
-        <div class="instruments">
-          <For each={board.document()?.definition.panels}>
-            {(panel) => {
-              const data = () => {
-                const result = board.result(panel);
-                return typeof result === 'string' ? null : result;
-              };
-              return (
-                <article>
-                  <h3>{panel.label}</h3>
-                  <code>
-                    {panel.property_id} · v{panel.version}
-                  </code>
-                  <Show
-                    when={data()}
-                    keyed
-                    fallback={
-                      <p class="missing">{String(board.result(panel))}</p>
-                    }
-                  >
-                    {(result) => <Reading data={result} />}
-                  </Show>
-                </article>
-              );
-            }}
-          </For>
-        </div>
+        <Show when={board.document()} keyed>
+          {(doc) => (
+            <DashboardPanels {...props} panels={doc.definition.panels} />
+          )}
+        </Show>
       </Show>
     </section>
+  );
+}
+
+export function DashboardPanels(props: Scope & { panels: Panel[] }) {
+  const reading = createPanelReadings(props, props.panels);
+  return (
+    <>
+      <p class="snapshot-note">
+        Snapshot · Freshness is shown at each reading’s evaluation time.
+      </p>
+      <div class="instruments">
+        <For each={props.panels}>
+          {(panel) => {
+            const data = () => {
+              const result = reading(panel);
+              return typeof result === 'string' ? null : result;
+            };
+            return (
+              <article classList={{ wide: panel.width === 'wide' }}>
+                <h3>{panel.label}</h3>
+                <code>
+                  {panel.property_id} · v{panel.version}
+                </code>
+                <Show
+                  when={data()}
+                  keyed
+                  fallback={<p class="missing">{String(reading(panel))}</p>}
+                >
+                  {(result) => <Reading data={result} />}
+                </Show>
+              </article>
+            );
+          }}
+        </For>
+      </div>
+    </>
   );
 }

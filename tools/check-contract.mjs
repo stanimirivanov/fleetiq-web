@@ -2,11 +2,11 @@ import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-// fleetiq-platform 6d5df229a9a18724a2b1fab37cff18afbc43e7aa contracts/http/dist/openapi.json
+// fleetiq-platform 08c4464fb3c497f1837b59163f70b330cc797c75 contracts/http/dist/openapi.json
 const bytes = readFileSync(process.argv[2]);
 assert.equal(
   createHash('sha256').update(bytes).digest('hex'),
-  'ef1eee780c70e7962f280efb46bf20dc0c27f749a7b29919c46156f76832b05e',
+  '4162a4cd9ef5c07eedcfbbbcad57d4cec0096dcf8ff311c5e90521f6d6f5e7a9',
   'Review platform changes before repinning',
 );
 const { paths, components } = JSON.parse(bytes);
@@ -43,7 +43,28 @@ assert.ok(
     '/api/v1/tenants/{tenant_id}/assets/{asset_id}/properties/{property_id}/versions/{version}/current'
   ].get.responses[200],
 );
-assert.equal(schemas.DashboardDefinition.properties.panels.maxItems, 20);
+assert.deepEqual(
+  schemas.DashboardDefinition.oneOf.map((item) => item.$ref),
+  [
+    '#/components/schemas/DashboardDefinitionV1',
+    '#/components/schemas/DashboardDefinitionV2',
+  ],
+);
+for (const version of [1, 2]) {
+  const schema = schemas['DashboardDefinitionV' + version];
+  assert.equal(schema.properties.schema_version.const, version);
+  assert.equal(schema.properties.panels.maxItems, 20);
+}
+assert.deepEqual(schemas.DashboardPanelV2.required, [
+  'label',
+  'property_id',
+  'version',
+  'width',
+]);
+assert.deepEqual(schemas.DashboardPanelV2.properties.width.enum, [
+  'standard',
+  'wide',
+]);
 assert.equal(schemas.CurrentPropertySnapshot.properties.items.maxItems, 1);
 assert.deepEqual(schemas.TenantAction.enum.slice(-3), [
   'dashboards.read',
