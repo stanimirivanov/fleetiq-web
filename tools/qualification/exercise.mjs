@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { qualifyEquipment } from './equipment.mjs';
 import { authority } from './issuer.mjs';
 import { qualifyStudio } from './studio.mjs';
 import { author, properties, verifyDashboard } from './traction.mjs';
@@ -50,7 +51,7 @@ function grant(admin, id, kind, action, actor = 'viewer') {
     action,
   });
 }
-export async function exercise(browser, origin, project, studio) {
+export async function exercise(browser, origin, project, mode) {
   const admin = await signIn(browser, origin, 'installer');
   console.log('Installer signed in via HTTPS.');
   await post(admin, 'admin/actors', {
@@ -92,7 +93,17 @@ export async function exercise(browser, origin, project, studio) {
   await grant(admin, 'north', 'grant', 'dashboards.edit', 'installer');
   await grant(admin, 'north', 'grant', 'telemetry.read');
   project();
-  if (studio) {
+  if (mode === 'equipment') {
+    await grant(admin, 'north', 'grant', 'dashboards.read', 'installer');
+    return qualifyEquipment({
+      admin,
+      post: (path, body) => post(admin, 'tenants/north/' + path, body),
+      project,
+      openViewer: () => signIn(browser, origin, 'viewer'),
+      revoke: () => grant(admin, 'north', 'revoke', 'metadata.read'),
+    });
+  }
+  if (mode === 'studio') {
     await grant(admin, 'north', 'grant', 'dashboards.read', 'installer');
     await grant(admin, 'north', 'grant', 'telemetry.read', 'installer');
     return qualifyStudio(

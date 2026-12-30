@@ -21,7 +21,7 @@
     "dev": "vite apps/workspace",
     "dev:studio": "vite apps/studio",
     "verify": "pnpm check && pnpm compare && pnpm build && pnpm browser",
-    "qualify": "pnpm build && node tools/qualification/run.mjs && node tools/qualification/run.mjs --studio"
+    "qualify": "pnpm build && node tools/qualification/run.mjs && node tools/qualification/run.mjs --studio && node tools/qualification/run.mjs --equipment"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",

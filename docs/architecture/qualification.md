@@ -9,13 +9,36 @@ Use an isolated Linux development host with a local Docker Engine on the standar
 1. Prepare a clean [platform revision](https://github.com/stanimirivanov/fleetiq-platform/commit/43445e23a54ff8e9e4f4e8767902414d5f79ae77). Build `cargo build --locked --bin fleetiq-server` there. Set `FLEETIQ_TEST_SERVER` to the absolute path of the resulting executable.
 2. In Web, run `node tools/check-contract.mjs /path/to/platform/contracts/http/dist/openapi.json`. Review the [consumer contract](browser-contract.md) if the pin differs.
 3. Run `pnpm install --frozen-lockfile`, `pnpm exec playwright install --with-deps chromium --only-shell` and `pnpm verify`. Preload the exact PostgreSQL image below. The runner refuses to pull another image.
-4. Run `pnpm qualify`. This builds both apps once, checks the legacy authoring API and viewer, then runs the Studio exercise in a fresh installation. Each process creates a temporary CA, separate browser home and trust database, temporary issuer keys and credentials, a loopback gateway, a local platform and an empty tmpfs-backed database. It bootstraps the installer, then uses authenticated HTTP for provisioning. Chromium uses normal certificate verification. Check both cleanup lines and the final exit code. After an abnormal host interruption, inspect remaining temporary resources for this particular run before removal.
+4. Run `pnpm qualify`. This builds both apps once, checks the legacy authoring API and viewer, then runs the Studio and equipment exercises in fresh installations. Each process creates a temporary CA, separate browser home and trust database, temporary issuer keys and credentials, a loopback gateway, a local platform and an empty tmpfs-backed database. It bootstraps the installer, then uses authenticated HTTP for provisioning. Chromium uses normal certificate verification. Check all three cleanup lines and the final exit code. After an abnormal host interruption, inspect remaining temporary resources for this particular run before removal.
 
 ```sh
 docker pull postgres@sha256:1a0c23d53c1ad77468c8653fa6eed4f4105cfbef9e6f027bc1dfeb16949a8c29
 ```
 
 The runner supplies a fresh database URL and generated settings directly to child processes. It needs no user account, existing identity provider or customer data. It reports stages and counts. Keep credentials, authorization URLs, cookies, browser traces and database contents out of results.
+
+## M04 equipment template evidence
+
+[Issue 33](https://github.com/stanimirivanov/fleetiq-web/issues/33) exercises [both applications at 5d11161](https://github.com/stanimirivanov/fleetiq-web/tree/5d1116167fb94adf18a8eb869422f0bb793b4c20/apps) with the platform source in step 1, Node 24.22.3, pnpm 12.16.1, Chromium 159.0.8154.6 and PostgreSQL 18.6. The server used a locked development build with debug information disabled. Repeat just this journey after building with `node tools/qualification/run.mjs --equipment`.
+
+The installer provisions five locomotives, thirty physical motors, position types, installations and signal bindings through authenticated HTTP. Only the local disposable database receives [synthetic history](../../tools/qualification/equipment.sql). The real server rebuilds its current projection. A specialist without telemetry access checks the real fixture, changes a label and saves and reopens revision 1. A separate viewer uses the same revision across all targets.
+
+| Target | Observed result |
+| --- | --- |
+| LOC-417 | Six motors, twelve panels and a winding reading of 87. Revoking metadata access returns 403 on refresh and removes the report and readings. |
+| LOC-418 | Four motors, eight panels and two explicitly absent optional positions. |
+| LOC-419 | One absent optional voltage sensor. The remaining requirements are compatible. |
+| LOC-420 | The old installation ends at 12:00 UTC on 15 January 2026. One millisecond earlier it is still active. At the boundary the successor is shown. Its pre-installation reading of 99 is withheld. A recorded cutoff before commissioning makes required positions absent. |
+| LOC-423 | Two outgoing edges claim position one. The result is incompatible. Neither the overlap nor historical checks request current readings. |
+
+| Artifact | Local SHA-256 |
+| --- | --- |
+| Workspace JavaScript | `434f7eb7377501c48f1160a2ae5d3dcba617fa6bd5e5324236234f06b6d41cf3` |
+| Studio JavaScript | `507b4351228906ab332f3ead528b6df86233001a6fc5c6f9ade8496fbb0d7632` |
+| Platform server | `80c14403c8adacd9069eb235c8429dd06cfafddcbdd9d3815eee39f0079a340b` |
+| Published OpenAPI | `87699ff41ffb67fa0f40fc67b79241195f03ec8153c153a2e7167103f28cbd82` |
+
+This checks one-hop roles within a single page at selected instants. Historical telemetry, operational publishing and real installation performance remain outside M04.
 
 ## M03 Studio evidence
 
@@ -84,6 +107,6 @@ At [deployment c2aad64](https://github.com/stanimirivanov/fleetiq-deploy/tree/c2
 
 1. Web supplies separately built `apps/workspace/dist` and `apps/studio/dist` artifacts, provenance and a compatibility pin. Serve the viewer at the trial origin root and Studio under `/studio/` as specified in the [browser contract](browser-contract.md#dashboard-studio). Exclude evaluation bundles and test tooling. The platform owner maintains the compatible API, origin and browser callback rules.
 2. Deployment owns optional admission and routing. Preserve the existing default root. A parallel trial can use a separate HTTPS origin with its own configured platform listener, same-origin API and registered `/api/v1/auth/callback`. The platform redirects to the root. Sharing the current listener or prefixing the entire trial requires an explicit design for origin validation, callback destination and static paths.
-3. Before admission, verify both frontends on their intended origins, session and tenant isolation, independent upgrades and rollback. Remove the trial route or restore its prior immutable artifact to recover. Keep the existing route and data intact. The platform owner must apply migration 0078 for dashboard grants and 0079 for responsive layouts. Roll out compatible servers and readers before admitting Studio writes. Withdraw Studio first to recover and retain readers for both document versions. Older clients can reject the expanded grant list. Withdraw new grants before reverting clients and preserve saved revisions. Follow the [platform rollout instructions](https://github.com/stanimirivanov/fleetiq-platform/blob/08c4464fb3c497f1837b59163f70b330cc797c75/docs/operations/saved-dashboards.md).
+3. Before admission, verify both frontends on their intended origins, session and tenant isolation, independent upgrades and rollback. Remove the trial route or restore its prior immutable artifact to recover. Keep the existing route and data intact. The platform owner must apply migration 0078 for dashboard grants, 0079 for responsive layouts and 0080 for equipment templates. Roll out compatible servers and readers before admitting Studio writes. Withdraw Studio first to recover and retain readers for all three document versions. Older clients can reject the expanded grant list. Withdraw new grants before reverting clients and preserve saved revisions. Follow the [platform rollout instructions](https://github.com/stanimirivanov/fleetiq-platform/blob/43445e23a54ff8e9e4f4e8767902414d5f79ae77/docs/operations/saved-dashboards.md).
 
 This is an isolated source qualification. Installed packaging, parallel routing, real identity infrastructure, browser coverage, load, soak and rollback belong to the deployment and M08 gates. Publishing needs separate authorization.
