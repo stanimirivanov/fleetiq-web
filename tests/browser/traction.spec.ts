@@ -1143,6 +1143,8 @@ test('assignment lookup fails closed, retirement does not restore a draft and on
   });
   let step = 0;
   await page.route(saved + '/packages', (r) => {
+    if (r.request().postDataJSON().action === 'layout')
+      return r.fulfill({ json: blank('customer') });
     expect(r.request().postDataJSON()).toEqual({
       action: 'resolve',
       asset_id: 'loco 41',
@@ -1282,3 +1284,71 @@ matrix(
     await expect(cards.last()).toBeInViewport();
   },
 );
+
+const blank = (layer: string) => ({
+  layer,
+  generation: 0,
+  digest: null,
+  manifest: null,
+  edits: [],
+  revision: 0,
+});
+test('assigned equipment keeps personal widths separate and rejects stale saves', async ({
+  page,
+}) => {
+  await setup(page, [
+    'metadata.read',
+    'dashboards.read',
+    'dashboards.assign',
+    'dashboards.personalize',
+  ]);
+  const heads = new Map<string, unknown>();
+  let conflict = false;
+  await page.route(saved + '/packages', (r) => {
+    const cmd = r.request().postDataJSON();
+    if (cmd.action === 'resolve') return r.fulfill({ json: active });
+    if (cmd.action === 'save_layout') {
+      expect(cmd.digest).toBe(active.digest);
+      expect(cmd.generation).toBe(active.generation);
+      expect(cmd.actor_id).toBeUndefined();
+      if (conflict) return r.fulfill({ status: 409 });
+      heads.set(cmd.layer, {
+        ...active,
+        layer: cmd.layer,
+        edits: cmd.edits,
+        revision: cmd.revision + 1,
+      });
+    }
+    return r.fulfill({ json: heads.get(cmd.layer) ?? blank(cmd.layer) });
+  });
+  await open(page);
+  const show = (label: string) =>
+    page.getByText(label, { exact: true }).press('Enter');
+  await show('Customer layout');
+  const name = page.getByLabel('Customer label 1', { exact: true });
+  await name.fill('Bearing A');
+  await page
+    .getByRole('combobox', { name: 'Customer width 1', exact: true })
+    .selectOption('wide');
+  await page.getByRole('button', { name: 'Save customer layout' }).click();
+  await expect(page.getByText('Customer revision 1')).toBeVisible();
+  await show('My layout');
+  const width = page.getByRole('combobox', { name: 'My width 1', exact: true });
+  await width.selectOption('standard');
+  await page.getByRole('button', { name: 'Save my layout' }).press('Enter');
+  await expect(page.getByText('Personal revision 1')).toBeVisible();
+  await show('My layout');
+  await expect(width).toHaveValue('standard');
+  await expect(
+    page.getByText('Bearing A', { exact: true }).first(),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Reset my layout' }).click();
+  await expect(page.getByText('Personal revision 2')).toBeVisible();
+  await show('Customer layout');
+  await expect(name).toHaveValue('Bearing A');
+  conflict = true;
+  await name.fill('Shared edit');
+  await page.getByRole('button', { name: 'Save customer layout' }).click();
+  await expect(page.getByText(/changed elsewhere/)).toBeVisible();
+  await expect(name).toHaveValue('Shared edit');
+});

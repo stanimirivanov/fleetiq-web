@@ -1,5 +1,6 @@
 import { createSignal, onCleanup, onMount } from 'solid-js';
 import type { Asset } from './contract.ts';
+import { type Layouts, loadLayouts } from './layout.ts';
 import { assigned, selection } from './packages.ts';
 import {
   dashboard,
@@ -16,6 +17,7 @@ type Reader = (
 ) => Promise<{ code: number; value: unknown } | undefined>;
 export type Data = NonNullable<ReturnType<typeof snapshot>>;
 export type Scope = {
+  actions?: readonly string[];
   asset: Asset;
   telemetry: boolean;
   alerts?: boolean;
@@ -29,11 +31,13 @@ const key = (panel: Panel) =>
 export function createTraction(scope: Scope) {
   const [document, setDocument] =
     createSignal<ReturnType<typeof dashboard | typeof assigned>>();
+  const [layers, setLayers] = createSignal<Layouts>();
   const [message, setMessage] = createSignal('Loading dashboard…');
   let controller: AbortController | undefined;
   function clear() {
     controller?.abort();
     setDocument(undefined);
+    setLayers(undefined);
   }
   async function refresh() {
     clear();
@@ -50,7 +54,22 @@ export function createTraction(scope: Scope) {
     if (current.generation > 0) {
       const selected = assigned(current);
       if (!selected) return setMessage('Dashboard retired for this equipment.');
-      setDocument(selected);
+      if (!current.manifest || !current.digest) return;
+      const result = await loadLayouts(scope, signal, {
+        generation: current.generation,
+        digest: current.digest,
+        manifest: current.manifest,
+      });
+      if (signal.aborted) return;
+      if (!result) return setMessage('Layout unavailable. Refresh to retry.');
+      setLayers(result.layers);
+      setDocument({
+        ...selected,
+        definition: result.definition,
+        ...(selected.catalogue
+          ? { catalogue: { ...selected.catalogue, layout: result.definition } }
+          : {}),
+      });
       setMessage('');
       return;
     }
@@ -76,6 +95,7 @@ export function createTraction(scope: Scope) {
   onCleanup(() => controller?.abort());
   return {
     document,
+    layers,
     message,
     refresh,
   };

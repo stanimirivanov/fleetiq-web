@@ -1,0 +1,64 @@
+.layout-settings {
+  margin: 18px 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 18px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.layout-settings details {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+.layout-settings summary {
+  font-weight: 650;
+  color: var(--accent);
+  cursor: pointer;
+}
+.layout-settings fieldset {
+  padding: 0;
+  border: none;
+  min-width: 0;
+  margin: 16px 0 0;
+}
+.layout-settings legend {
+  font-weight: 650;
+  color: var(--text);
+}
+.layout-settings p:not(:empty) {
+  margin-top: 8px;
+}
+.layout-line {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.layout-line strong {
+  color: var(--text);
+}
+.layout-line small {
+  display: block;
+}
+.layout-line > div,
+.layout-line label {
+  flex: 1 1 175px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.layout-line input,
+.layout-line select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+}

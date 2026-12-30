@@ -38,6 +38,7 @@ const actions = [
   'dashboards.distribute',
   'dashboards.install',
   'dashboards.assign',
+  'dashboards.personalize',
 ] as const;
 export type Tenant = { tenant_id: string; actions: (typeof actions)[number][] };
 export type Asset = {

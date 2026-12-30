@@ -2,11 +2,11 @@ import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-// fleetiq-platform acb1f80bc2df9bf874becf880cd78d6a38776444 contracts/http/dist/openapi.json
+// fleetiq-platform 3add4368e06e542b9543d5a7c6af43ff5d14b676 contracts/http/dist/openapi.json
 const bytes = readFileSync(process.argv[2]);
 assert.equal(
   createHash('sha256').update(bytes).digest('hex'),
-  'a034fbb070a414657f7896dd47c7043ca854e81786d76e6083bec3e8f41c4734',
+  '777d1f4d4b94c7dd89b2fac54bb03fadd5758e48f834455aa6c0172d81eba0c5',
   'Review platform changes before repinning',
 );
 const { paths, components } = JSON.parse(bytes);
@@ -100,7 +100,7 @@ assert.deepEqual(schemas.DashboardPanelV2.properties.width.enum, [
   'wide',
 ]);
 assert.equal(schemas.CurrentPropertySnapshot.properties.items.maxItems, 1);
-assert.deepEqual(schemas.TenantAction.enum.slice(-8), [
+assert.deepEqual(schemas.TenantAction.enum.slice(-9), [
   'dashboards.read',
   'dashboards.create',
   'dashboards.edit',
@@ -109,6 +109,7 @@ assert.deepEqual(schemas.TenantAction.enum.slice(-8), [
   'dashboards.distribute',
   'dashboards.install',
   'dashboards.assign',
+  'dashboards.personalize',
 ]);
 
 const packages = paths[dash + '/packages'].post;
@@ -142,9 +143,28 @@ assert.deepEqual(
     'rollback',
     'retire',
     'resolve',
+    'layout',
+    'save_layout',
   ],
 );
-assert.equal(schemas.DashboardPackageResult.oneOf.length, 6);
+assert.equal(schemas.DashboardPackageResult.oneOf.length, 7);
+
+assert.deepEqual(schemas.DashboardPackageResult.oneOf.at(-1).required, [
+  'layer',
+  'revision',
+  'generation',
+  'digest',
+  'manifest',
+  'edits',
+]);
+assert.equal(
+  schemas.DashboardPackageCommand.oneOf.at(-1).properties.edits.maxItems,
+  40,
+);
+assert.deepEqual(schemas.DashboardLayoutEdit.oneOf[1].properties.value.enum, [
+  'standard',
+  'wide',
+]);
 
 const query = paths['/api/v1/tenants/{tenant_id}/telemetry/query'].post;
 assert.equal(query.operationId, 'queryTelemetry');

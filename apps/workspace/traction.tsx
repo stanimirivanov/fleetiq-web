@@ -2,6 +2,7 @@
 
 import { createSignal, For, onMount, Show } from 'solid-js';
 import { Alerts } from './alerts.tsx';
+import { LayoutEditor } from './layout-editor.tsx';
 import { CoordinatedView } from './monitor.tsx';
 import { Reading } from './reading.tsx';
 import { TemplateView } from './template-view.tsx';
@@ -53,6 +54,15 @@ export function Traction(props: Scope & { close: () => void }) {
             </p>
           )
         }
+      </Show>
+      <Show when={board.layers()} keyed>
+        {(layers) => (
+          <LayoutEditor
+            layers={layers}
+            scope={props}
+            refresh={() => void board.refresh()}
+          />
+        )}
       </Show>
       <Show when={!props.telemetry && board.document()?.catalogue?.alerts}>
         <Alerts scope={props} preview={false} />
