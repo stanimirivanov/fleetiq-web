@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { authority } from './issuer.mjs';
+import { author, properties, verifyDashboard } from './traction.mjs';
 
 async function post(page, path, body) {
   const status = await page.evaluate(
@@ -40,14 +41,15 @@ async function signIn(browser, origin, actor) {
   return page;
 }
 const tenant = (id) => `tenants/${id}`;
-function grant(admin, id, kind, action) {
-  return post(admin, `${tenant(id)}/actors/viewer/access-changes`, {
-    change_id: [kind, id, action].join('-'),
+let sequence = 0;
+function grant(admin, id, kind, action, actor = 'viewer') {
+  return post(admin, `${tenant(id)}/actors/${actor}/access-changes`, {
+    change_id: [kind, id, action, ++sequence].join('-'),
     kind,
     action,
   });
 }
-export async function exercise(browser, origin) {
+export async function exercise(browser, origin, project) {
   const admin = await signIn(browser, origin, 'installer');
   console.log('Installer signed in via HTTPS.');
   await post(admin, 'admin/actors', {
@@ -61,11 +63,18 @@ export async function exercise(browser, origin) {
       tenant_id: id,
       initial_administrator_actor_id: 'installer',
     });
+    const supported = id === 'north' ? properties : [];
+    for (const property of supported) {
+      await post(admin, `${tenant(id)}/properties`, property);
+    }
     const type = { id: 'locomotive', version: 1 };
     await post(admin, `${tenant(id)}/asset-types`, {
       ...type,
       name: 'Locomotive',
-      supported_properties: [],
+      supported_properties: supported.map(({ id, version }) => ({
+        id,
+        version,
+      })),
     });
     await post(admin, `${tenant(id)}/assets`, {
       id: `engine-${id}`,
@@ -75,15 +84,29 @@ export async function exercise(browser, origin) {
     });
     await grant(admin, id, 'grant', 'metadata.read');
     await grant(admin, id, 'grant', 'alerts.read');
+    await grant(admin, id, 'grant', 'dashboards.read');
   }
   console.log('Two tenants and two equipment records provisioned.');
+  await grant(admin, 'north', 'grant', 'dashboards.create', 'installer');
+  await grant(admin, 'north', 'grant', 'dashboards.edit', 'installer');
+  await grant(admin, 'north', 'grant', 'telemetry.read');
+  project();
+  await author(admin);
   const viewer = await signIn(browser, origin, 'viewer');
   const picker = viewer.getByLabel('Tenant', { exact: true });
   for (const id of ['north', 'south']) {
     await picker.selectOption(id);
     await expect(viewer.getByText(`Unit ${id}`)).toBeVisible();
     await expect(viewer.locator('tbody tr')).toHaveCount(1);
+    if (id === 'north') await verifyDashboard(viewer);
   }
+  await expect(viewer.getByRole('article')).toHaveCount(0);
+  await viewer
+    .getByRole('button', { name: 'Open traction for Unit south' })
+    .click();
+  await expect(viewer.getByText('No saved traction dashboard')).toBeVisible();
+  await expect(viewer.getByText('Traction monitoring')).toHaveCount(0);
+  await viewer.getByText('Back to equipment').click();
   await grant(admin, 'south', 'revoke', 'metadata.read');
   const denial = viewer.waitForResponse(
     (r) => new URL(r.url()).pathname === '/api/v1/tenants/south/assets',
@@ -94,16 +117,45 @@ export async function exercise(browser, origin) {
   await expect(viewer.getByText('Unit south')).toHaveCount(0);
   await picker.selectOption('north');
   await expect(viewer.getByText('Unit north')).toBeVisible();
-  console.log('Switch, revocation, 403 and remaining grant verified.');
+  await verifyDashboard(viewer);
+  await grant(admin, 'north', 'revoke', 'telemetry.read');
+  const forbidden = viewer.waitForResponse(
+    (r) => new URL(r.url()).pathname.endsWith('/current') && r.status() === 403,
+  );
+  await viewer.getByText('Refresh dashboard').click();
+  await forbidden;
+  await expect(
+    viewer.getByText('Access denied. Grants refreshed.'),
+  ).toBeVisible();
+  await expect(viewer.getByRole('article')).toHaveCount(0);
+  await viewer.getByText('Refresh equipment').click();
+  await viewer
+    .getByRole('button', { name: 'Open traction for Unit north' })
+    .click();
+  await expect(viewer.getByText('Telemetry access required')).toBeVisible();
+  await expect(viewer.getByText('Revision 2')).toBeVisible();
+  await expect(viewer.getByRole('article')).toHaveCount(0);
+  console.log(
+    'Tenant separation, grants and removal of revoked readings verified.',
+  );
+  await grant(admin, 'north', 'grant', 'telemetry.read');
+  await viewer.getByText('Refresh tenants').click();
+  await verifyDashboard(viewer);
+  console.log('Readings restored after permission refresh.');
   await expect(
     viewer.getByText('Session expired', { exact: true }),
   ).toBeVisible({ timeout: 26000 });
-  await expect(viewer.getByText('Unit north')).toHaveCount(0);
+  await expect(viewer.getByText('Unit north', { exact: false })).toHaveCount(0);
+  await expect(viewer.getByText('Traction monitoring')).toHaveCount(0);
+  await expect(viewer.getByRole('article')).toHaveCount(0);
   expect(await status(viewer, 'auth/session')).toBe(401);
   console.log('Natural expiry confirmed by the server.');
   const fresh = await signIn(browser, origin, 'viewer');
+  await fresh.getByLabel('Tenant', { exact: true }).selectOption('north');
+  await verifyDashboard(fresh);
   await fresh.getByText('Sign out', { exact: true }).click();
   await expect(fresh.getByRole('link', { name: 'Sign in' })).toBeVisible();
+  await expect(fresh.getByRole('article')).toHaveCount(0);
   expect(await status(fresh, 'auth/session')).toBe(401);
   console.log('Explicit logout and anonymous state verified.');
 }

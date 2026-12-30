@@ -90,9 +90,10 @@ export function trust(home) {
     cert: readFileSync(`${home}/server.crt`),
   };
 }
-export function docker(args, env = {}) {
+export function docker(args, env = {}, input) {
   return run('docker', ['--host', 'unix:///var/run/docker.sock', ...args], {
     env: { PATH: process.env.PATH, ...env },
+    ...(input ? { input, stdio: 'pipe' } : {}),
   });
 }
 export async function database(name) {
