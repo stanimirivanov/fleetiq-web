@@ -25,12 +25,10 @@ const key = (panel: Panel) =>
 export function createTraction(scope: Scope) {
   const [document, setDocument] = createSignal<Dashboard>();
   const [message, setMessage] = createSignal('Loading dashboard…');
-  const [results, setResults] = createSignal(new Map<string, Result>());
   let controller: AbortController | undefined;
   function clear() {
     controller?.abort();
     setDocument(undefined);
-    setResults(new Map());
   }
   async function refresh() {
     clear();
@@ -55,9 +53,28 @@ export function createTraction(scope: Scope) {
       return;
     }
     setMessage('');
-    const work = [
-      ...new Map(doc.definition.panels.map((p) => [key(p), p])).values(),
-    ];
+  }
+  onMount(() => {
+    void refresh();
+  });
+  onCleanup(() => controller?.abort());
+  return {
+    document,
+    message,
+    refresh,
+  };
+}
+
+export function createPanelReadings(scope: Scope, panels: Panel[]) {
+  const [results, setResults] = createSignal(new Map<string, Result>());
+  const controller = new AbortController();
+  const signal = controller.signal;
+  async function load() {
+    const asset = scope.asset;
+    if (!scope.telemetry || !segment(asset.tenant_id) || !segment(asset.id))
+      return;
+    const root = `tenants/${encodeURIComponent(asset.tenant_id)}`;
+    const work = [...new Map(panels.map((p) => [key(p), p])).values()];
     async function worker() {
       while (!signal.aborted) {
         const panel = work.shift();
@@ -66,7 +83,8 @@ export function createTraction(scope: Scope) {
         const result = await scope.read(path, signal);
         if (!result || signal.aborted) return;
         if (result.code === 403) {
-          clear();
+          controller.abort();
+          setResults(new Map());
           scope.denied();
           return;
         }
@@ -80,14 +98,12 @@ export function createTraction(scope: Scope) {
     }
     await Promise.all(Array.from({ length: Math.min(4, work.length) }, worker));
   }
+
   onMount(() => {
-    void refresh();
+    void load();
   });
-  onCleanup(() => controller?.abort());
-  return {
-    document,
-    message,
-    refresh,
-    result: (p: Panel) => results().get(key(p)) ?? 'Loading reading…',
-  };
+  onCleanup(() => controller.abort());
+  return (p: Panel) =>
+    results().get(key(p)) ??
+    (scope.telemetry ? 'Loading reading…' : 'Telemetry access required');
 }

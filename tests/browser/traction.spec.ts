@@ -298,3 +298,71 @@ test('one snapshot per distinct binding, stale values and empty coverage are exp
       fullPage: true,
     });
 });
+
+test('saved widths preserve reading order and collapse on a narrow display', async ({
+  page,
+}) => {
+  await setup(page);
+  const items = [...panels, { ...panels[0], label: 'Total' }].map((p, i) => ({
+    ...p,
+    width: i === 2 ? 'wide' : 'standard',
+  }));
+  await page.route(saved, (r) =>
+    r.fulfill({
+      json: {
+        ...doc,
+        definition: { ...doc.definition, schema_version: 2, panels: items },
+      },
+    }),
+  );
+  await page.route(current, (r) =>
+    r.fulfill({ json: { ...snapshot(), items: [] } }),
+  );
+  await open(page);
+  const cards = page.getByRole('article');
+  await expect(cards).toHaveCount(3);
+  await expect(cards.locator('h3')).toHaveText([
+    'Winding temperature',
+    'Line voltage',
+    'Total',
+  ]);
+  const positions = () =>
+    cards.evaluateAll((nodes) =>
+      nodes.map((node) => node.getBoundingClientRect().toJSON()),
+    );
+  const [a, b, c] = await positions();
+  expect(a.top).toBe(b.top);
+  expect(c.top).toBeGreaterThan(a.top);
+  expect(c.width).toBeGreaterThan(a.width * 1.9);
+  await page.setViewportSize({ width: 540, height: 900 });
+  const [x, y, z] = await positions();
+  expect(y.top).toBeGreaterThan(x.top);
+  expect(z.top).toBeGreaterThan(y.top);
+  expect(x.width).toBe(z.width);
+});
+
+test('rejects mixed widths before requesting any telemetry', async ({
+  page,
+}) => {
+  await setup(page);
+  let reads = 0;
+  await page.route(current, (r) => {
+    reads++;
+    return r.fulfill({ json: snapshot() });
+  });
+  await page.route(saved, (r) =>
+    r.fulfill({
+      json: {
+        ...doc,
+        definition: {
+          ...doc.definition,
+          schema_version: 2,
+          panels: [{ ...panels[0], width: 'wide' }, panels[1]],
+        },
+      },
+    }),
+  );
+  await open(page);
+  await expect(page.getByText('Incompatible dashboard response')).toBeVisible();
+  expect(reads).toBe(0);
+});

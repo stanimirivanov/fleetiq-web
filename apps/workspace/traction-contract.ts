@@ -4,13 +4,19 @@ export interface Panel {
   label: string;
   property_id: string;
   version: number;
+  width?: 'standard' | 'wide';
 }
+export type Definition = {
+  schema_version: 1 | 2;
+  title: string;
+  panels: Panel[];
+};
 export interface Dashboard {
   dashboard_id: 'traction';
   revision: number;
   actor_id: string;
   recorded_at_ms: number;
-  definition: { schema_version: 1; title: string; panels: Panel[] };
+  definition: Definition;
 }
 
 function record(
@@ -60,17 +66,22 @@ export function isDashboard(v: unknown): v is Dashboard {
     !Number.isSafeInteger(v.recorded_at_ms)
   )
     return false;
-  const d = v.definition;
+  return isDefinition(v.definition);
+}
+export function isDefinition(d: unknown): d is Definition {
   return (
     record(d, 3) &&
-    d.schema_version === 1 &&
+    (d.schema_version === 1 || d.schema_version === 2) &&
     text(d.title) &&
     Array.isArray(d.panels) &&
     d.panels.length > 0 &&
     d.panels.length <= 20 &&
     d.panels.every(
       (p) =>
-        record(p, 3) &&
+        record(p, d.schema_version === 1 ? 3 : 4) &&
+        (d.schema_version === 1 ||
+          p.width === 'standard' ||
+          p.width === 'wide') &&
         text(p.label) &&
         segment(p.property_id) &&
         version(p.version),

@@ -314,6 +314,9 @@ th:last-child {
   padding: 22px;
   background: linear-gradient(145deg, var(--wash), var(--paper) 64%);
 }
+.instruments article.wide {
+  grid-column: 1 / -1;
+}
 .instruments h3 {
   margin: 0 0 2px;
   font-size: 18px;
