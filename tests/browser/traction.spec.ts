@@ -445,3 +445,180 @@ test('resolves installed motors at both sides of replacement, withholds mismatch
   await expect(page.getByText(/Access denied/)).toBeVisible();
   await expect(first).toHaveCount(0);
 });
+
+const grouped = '**/telemetry/query';
+type Query = {
+  mode: {
+    type: 'live' | 'window';
+    start_at_ms: string;
+    end_at_ms: string;
+    columns: number;
+  };
+  targets: { asset_id: string; property_id: string; version: number }[];
+};
+function frameFor(q: Query, generation = '1') {
+  const at = 1791277200000;
+  const { mode } = q;
+  const live = mode.type === 'live';
+  const start = Number(mode.start_at_ms);
+  const end = Number(mode.end_at_ms);
+  const width = Math.ceil((end - start) / mode.columns);
+  const change = snapshot().items[0]?.change;
+  const value = '118.00000000000000001';
+  const buckets: object[] = [];
+  for (let left = start; left < end; left += width) {
+    const right = Math.min(left + width, end);
+    const match = left <= at && at < right;
+    buckets.push({
+      start_at_ms: String(left),
+      end_at_ms: String(right),
+      min: match ? value : null,
+      max: match ? value : null,
+      count: match ? 1 : 0,
+      excluded: 0,
+    });
+  }
+  const present = live || (start <= at && at < end);
+  return {
+    tenant_id: 'north',
+    generation,
+    revision: '4',
+    evaluated_at_ms: '1791277206000',
+    pending: false,
+    series: q.targets.map((t) =>
+      t.property_id === 'traction.voltage'
+        ? {
+            ...t,
+            coverage: 'unavailable',
+            kind: null,
+            unit: null,
+            samples: 0,
+            filtered: 0,
+            changes: [],
+            buckets: [],
+          }
+        : {
+            ...t,
+            coverage: live ? 'current' : 'hot',
+            kind: 'decimal',
+            unit: '°C',
+            samples: present ? 1 : 0,
+            filtered: 0,
+            changes: present ? [change] : [],
+            buckets,
+          },
+    ),
+  };
+}
+async function livePage(page: Page) {
+  await page.route(current, (r) => r.fulfill({ json: snapshot() }));
+  await setup(page);
+  await page.route(saved, (r) =>
+    r.fulfill({
+      json: {
+        ...doc,
+        definition: { ...doc.definition, panels: [...panels, panels[0]] },
+      },
+    }),
+  );
+  await open(page);
+  await page.getByRole('button', { name: 'Start live' }).click();
+  return page.getByRole('region', { name: 'Telemetry monitor' });
+}
+test('one frame coordinates duplicates, pause, zoom and exact historical inspection', async ({
+  page,
+}) => {
+  const reads: Query[] = [];
+  await page.route(grouped, async (r) => {
+    expect(r.request().method()).toBe('POST');
+    expect(r.request().headers()['x-fleetiq-csrf']).toBe('1');
+    const q = r.request().postDataJSON() as Query;
+    expect(q.targets).toHaveLength(2);
+    reads.push(q);
+    await r.fulfill({ json: frameFor(q) });
+  });
+  const view = await livePage(page);
+  await expect(view.getByText('Live', { exact: true })).toBeVisible();
+  await expect(view.getByText('50 ms', { exact: true })).toHaveCount(2);
+  await expect(view.getByText('Signal unavailable')).toBeVisible();
+  await view.getByRole('button', { name: 'Pause' }).click();
+  await expect(view.getByText('Paused', { exact: true })).toBeVisible();
+  expect(reads.at(-1)?.mode.start_at_ms).toBe('1791276306001');
+  await view.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(view.getByText('Paused', { exact: true })).toBeVisible();
+  expect(reads.at(-1)?.mode.start_at_ms).toBe('1791276756001');
+  if (process.env.CAPTURE)
+    await page.screenshot({
+      path: process.env.CAPTURE + '/monitor.png',
+      fullPage: true,
+    });
+  await view
+    .getByText(/Exact evidence/)
+    .first()
+    .click();
+  await view.getByRole('button', { name: 'Inspect this millisecond' }).click();
+  await expect(view.getByText('Paused', { exact: true })).toBeVisible();
+  expect(reads.at(-1)?.mode.start_at_ms).toBe('1791277200000');
+  expect(reads.at(-1)?.mode.end_at_ms).toBe('1791277200001');
+  await view
+    .getByText(/Range by interval/)
+    .first()
+    .click();
+  await expect(
+    view.getByText(/118.00000000000000001 – 118/).first(),
+  ).toBeVisible();
+  await view.getByLabel('From (UTC)').fill('2026-03-08T11:00');
+  await view.getByLabel('Until (UTC, exclusive)').fill('2026-03-08T12:00');
+  await view.getByText('Apply range').click();
+  await expect(view.getByText('No readings in this range')).toHaveCount(2);
+  await expect(view.getByText(/118\.000/)).toHaveCount(0);
+  await view.getByText('Resume live').click();
+  await expect(view.getByText('Live', { exact: true })).toBeVisible();
+  await expect(view.locator('.measurement')).toHaveCount(2);
+  expect(page.url()).not.toContain('loco');
+  await page.setViewportSize({ width: 375, height: 810 });
+  await view.getByText('Pause', { exact: true }).click();
+  await expect(view.getByText('Paused', { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
+  await view.getByText('Exit monitor').click();
+  await expect(view).toHaveCount(0);
+  await expect(page.getByText('Start live')).toBeVisible();
+});
+test('retries interruptions, replaces generations, clears denied and late evidence', async ({
+  page,
+}) => {
+  let step = 0;
+  let release = () => {};
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(grouped, async (r) => {
+    const q = r.request().postDataJSON() as Query;
+    const call = ++step;
+    if (call === 1) return r.fulfill({ status: 429 });
+    if (call === 3) {
+      await waiting;
+      return r.fulfill({ json: frameFor(q, '99') });
+    }
+    if (call === 5) return r.fulfill({ status: 403 });
+    await r.fulfill({ json: frameFor(q, call === 2 ? '1' : '2') });
+  });
+  const view = await livePage(page);
+  await expect(view.getByText(/Capacity limited/)).toBeVisible();
+  await view.getByText('Retry', { exact: true }).click();
+  await expect(view.getByText(/Generation 1/)).toBeVisible();
+  await expect.poll(() => step).toBe(3);
+  await view.getByText('Pause', { exact: true }).click();
+  await expect(
+    view.getByText(/Generation 2.*Projection restarted/),
+  ).toBeVisible();
+  release();
+  await view.getByText('Refresh readings').click();
+  await expect(
+    page.getByText('Access denied. Grants refreshed.'),
+  ).toBeVisible();
+  await expect(view).toHaveCount(0);
+  await expect(page.getByText(/118\.000/)).toHaveCount(0);
+});

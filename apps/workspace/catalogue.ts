@@ -38,10 +38,20 @@ export function createCatalogue(expire: () => void) {
     setPosition(selection);
     return controller.signal;
   }
-  async function read(path: string, signal: AbortSignal) {
+  async function read(path: string, signal: AbortSignal, body?: string) {
     try {
       const response = await fetch('/api/v1/' + path, {
         credentials: 'same-origin',
+        ...(body === undefined
+          ? {}
+          : {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-FleetIQ-CSRF': '1',
+              },
+              body,
+            }),
         redirect: 'error',
         cache: 'no-store',
         signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),

@@ -153,13 +153,13 @@ export function isDefinition(d: unknown): d is Definition {
   );
 }
 
-function integer(v: unknown): v is string {
+export function integer(v: unknown): v is string {
   if (typeof v !== 'string' || v.length > 20 || !/^-?(0|[1-9][0-9]*)$/.test(v))
     return false;
   const n = BigInt(v);
   return n >= -9223372036854775808n && n <= 9223372036854775807n;
 }
-function counter(v: unknown) {
+export function counter(v: unknown): v is string {
   return integer(v) && !v.startsWith('-');
 }
 function value(v: unknown) {
@@ -233,8 +233,24 @@ export function snapshot(
   if (data.items.length === 0) return { ...info, reading: null };
   const item = data.items[0];
   if (!record(item, 2)) return;
-  const freshness = item.freshness;
-  const c = item.change;
+  const reading = readChange(
+    item.change,
+    asset,
+    panel,
+    info.evaluated,
+    expected,
+  );
+  if (!reading || reading.freshness !== item.freshness) return;
+  return { ...info, reading };
+}
+
+export function readChange(
+  c: unknown,
+  asset: Asset,
+  panel: Panel,
+  evaluated: string,
+  expected?: Attribution,
+) {
   if (
     !record(c, 15) ||
     c.tenant_id !== asset.tenant_id ||
@@ -250,6 +266,8 @@ export function snapshot(
     !/^v1\.[0-9a-f]+$/.test(c.interpretation) ||
     !integer(c.first_resolution_effective_at_ms) ||
     !integer(c.first_resolution_known_at_ms) ||
+    !record(c.source, 9) ||
+    !integer(c.source.received_at_ms) ||
     !source(c.source)
   )
     return;
@@ -279,21 +297,25 @@ export function snapshot(
       return;
   }
   const exact = value(c.value);
-  const age = BigInt(data.evaluated_at_ms) - BigInt(c.event_at_ms);
-  if (
-    exact === undefined ||
-    freshness !== (age < 0n ? 'future' : age > 30000n ? 'stale' : 'fresh')
-  )
-    return;
+  if (exact === undefined) return;
+  const age = BigInt(evaluated) - BigInt(c.event_at_ms);
   return {
-    ...info,
-    reading: {
-      exact: quality === 'invalid' ? null : exact,
-      quality,
-      unit,
-      freshness: String(freshness),
-      time: c.event_at_ms,
-      basis,
-    },
+    exact: quality === 'invalid' ? null : exact,
+    quality,
+    unit,
+    time: c.event_at_ms,
+    basis,
+    freshness: age < 0n ? 'future' : age > 30000n ? 'stale' : 'fresh',
+    age: age.toString(),
+    offset: (
+      BigInt(c.source.received_at_ms) - BigInt(c.event_at_ms)
+    ).toString(),
+    received: c.source.received_at_ms,
+    interpretation: c.interpretation,
+    binding: c.binding_id,
+    revision: c.binding_revision,
+    known: c.first_resolution_known_at_ms,
+    effective: c.first_resolution_effective_at_ms,
+    source: c.source,
   };
 }

@@ -1,0 +1,74 @@
+.timeline {
+  padding: 16px;
+  margin: 18px 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.timeline .status {
+  color: var(--accent);
+  margin-right: auto;
+}
+.timeline form {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.timeline label {
+  min-width: 0;
+}
+.timeline input {
+  display: block;
+  max-width: 100%;
+  padding: 9px 6px;
+  color: var(--text);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+}
+.timeline form,
+.timeline p,
+.coordinated details {
+  margin-top: 12px;
+}
+.timeline p,
+.coordinated details {
+  font-size: 14px;
+  color: var(--muted);
+}
+.coordinated details,
+.coordinated dd {
+  overflow-wrap: anywhere;
+}
+.coordinated summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+.coordinated .interval,
+.interpretation {
+  width: 100%;
+  display: grid;
+  text-align: left;
+  gap: 5px;
+  padding: 12px;
+  font-size: 13px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.interpretation button {
+  justify-self: start;
+}
+
+.timeline p {
+  max-width: none;
+}
+.coordinated .measurement strong,
+.coordinated .interpretation > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

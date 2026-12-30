@@ -2,11 +2,11 @@ import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-// fleetiq-platform 43445e23a54ff8e9e4f4e8767902414d5f79ae77 contracts/http/dist/openapi.json
+// fleetiq-platform cbc605b515b61973622afe3270e9511a88330fe5 contracts/http/dist/openapi.json
 const bytes = readFileSync(process.argv[2]);
 assert.equal(
   createHash('sha256').update(bytes).digest('hex'),
-  '87699ff41ffb67fa0f40fc67b79241195f03ec8153c153a2e7167103f28cbd82',
+  'e4bdd0a5f5a74d6c945d2c385bfec3ba847a44e067706cec42beb746701d7e98',
   'Review platform changes before repinning',
 );
 const { paths, components } = JSON.parse(bytes);
@@ -103,5 +103,28 @@ assert.deepEqual(schemas.TenantAction.enum.slice(-3), [
   'dashboards.read',
   'dashboards.create',
   'dashboards.edit',
+]);
+
+const query = paths['/api/v1/tenants/{tenant_id}/telemetry/query'].post;
+assert.equal(query.operationId, 'queryTelemetry');
+for (const status of [200, 400, 401, 403, 429, 500])
+  assert.ok(query.responses[status]);
+assert.equal(schemas.TelemetryQuery.properties.targets.maxItems, 100);
+assert.equal(schemas.TelemetryWindowMode.properties.columns.maximum, 64);
+assert.equal(schemas.TelemetrySeries.properties.changes.maxItems, 8);
+assert.deepEqual(schemas.TelemetrySeries.properties.coverage.enum, [
+  'current',
+  'hot',
+  'partial',
+  'archived',
+  'unavailable',
+]);
+assert.deepEqual(schemas.TelemetryFrame.required, [
+  'tenant_id',
+  'evaluated_at_ms',
+  'generation',
+  'revision',
+  'pending',
+  'series',
 ]);
 console.log('Verified pinned FleetIQ HTTP contract');

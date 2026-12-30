@@ -1,5 +1,7 @@
 /** @jsxImportSource solid-js */
-import { For, onMount, Show } from 'solid-js';
+
+import { createSignal, For, onMount, Show } from 'solid-js';
+import { CoordinatedView } from './monitor.tsx';
 import { Reading } from './reading.tsx';
 import { TemplateView } from './template-view.tsx';
 import type { Panel } from './traction-contract.ts';
@@ -9,6 +11,7 @@ import {
   type Scope,
 } from './traction-controller.ts';
 export function Traction(props: Scope & { close: () => void }) {
+  const [monitor, setMonitor] = createSignal(false);
   const board = createTraction(props);
   let heading!: HTMLHeadingElement;
   onMount(() => heading.focus());
@@ -18,7 +21,13 @@ export function Traction(props: Scope & { close: () => void }) {
         <button type="button" onClick={props.close}>
           ← Back to equipment
         </button>
-        <button type="button" onClick={() => void board.refresh()}>
+        <button
+          type="button"
+          onClick={() => {
+            setMonitor(false);
+            void board.refresh();
+          }}
+        >
           Refresh dashboard
         </button>
       </div>
@@ -44,7 +53,26 @@ export function Traction(props: Scope & { close: () => void }) {
             doc.definition.schema_version === 3 ? (
               <TemplateView scope={props} template={doc.definition} />
             ) : (
-              <DashboardPanels {...props} panels={doc.definition.panels} />
+              <Show
+                when={monitor()}
+                fallback={
+                  <>
+                    <button type="button" onClick={() => setMonitor(true)}>
+                      Start live
+                    </button>
+                    <DashboardPanels
+                      {...props}
+                      panels={doc.definition.panels}
+                    />
+                  </>
+                }
+              >
+                <CoordinatedView
+                  scope={props}
+                  panels={doc.definition.panels}
+                  close={() => setMonitor(false)}
+                />
+              </Show>
             )
           }
         </Show>

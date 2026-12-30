@@ -11,6 +11,7 @@ import {
 type Reader = (
   path: string,
   signal: AbortSignal,
+  body?: string,
 ) => Promise<{ code: number; value: unknown } | undefined>;
 export type Data = NonNullable<ReturnType<typeof snapshot>>;
 export type Scope = {
