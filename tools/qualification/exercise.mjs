@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { qualifyEquipment } from './equipment.mjs';
+import { qualifyIncident } from './incident.mjs';
 import { authority } from './issuer.mjs';
 import { qualifyMonitor } from './monitor.mjs';
 import { qualifyStudio } from './studio.mjs';
@@ -20,6 +21,8 @@ async function post(page, path, body) {
       ).status,
     { path, body },
   );
+  if (![200, 201].includes(status))
+    console.log('Synthetic fixture HTTP status', status);
   expect([200, 201], `Fixture provision ${path} returned ${status}`).toContain(
     status,
   );
@@ -105,8 +108,37 @@ export async function exercise(browser, origin, project, mode) {
       revoke: () => grant(admin, 'north', 'revoke', 'metadata.read'),
     });
     await grant(admin, 'north', 'grant', 'metadata.read');
-    return qualifyMonitor(openViewer, project, (kind) =>
+    await qualifyMonitor(openViewer, project, (kind) =>
       grant(admin, 'north', kind, 'telemetry.read'),
+    );
+    await admin.context().close();
+    const authorPage = await signIn(browser, origin, 'installer');
+    await post(authorPage, 'admin/actors', {
+      provisioning_id: 'reviewer-setup',
+      actor_id: 'reviewer',
+      external_identity: { authority_id: authority, subject: 'reviewer' },
+    });
+    for (const action of [
+      'metadata.read',
+      'telemetry.read',
+      'dashboards.read',
+      'alerts.read',
+    ])
+      await grant(authorPage, 'north', 'grant', action, 'reviewer');
+    for (const action of [
+      'telemetry.read',
+      'alerts.read',
+      'alerts.manage',
+      'alerts.acknowledge',
+    ])
+      await grant(authorPage, 'north', 'grant', action, 'installer');
+    await grant(authorPage, 'north', 'grant', 'alerts.acknowledge');
+    project('incident');
+    return qualifyIncident(
+      authorPage,
+      openViewer,
+      () => signIn(browser, origin, 'reviewer'),
+      () => grant(authorPage, 'north', 'revoke', 'telemetry.read', 'reviewer'),
     );
   }
   if (mode === 'studio') {

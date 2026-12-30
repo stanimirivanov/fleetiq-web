@@ -17,6 +17,39 @@ docker pull postgres@sha256:1a0c23d53c1ad77468c8653fa6eed4f4105cfbef9e6f027bc1df
 
 The runner supplies a fresh database URL and generated settings directly to child processes. It needs no user account, existing identity provider or customer data. It reports stages and counts. Keep credentials, authorization URLs, cookies, browser traces and database contents out of results.
 
+## M06 incident and handoff
+
+[Issue 46](https://github.com/stanimirivanov/fleetiq-web/issues/46) extends the
+equipment journey in `pnpm qualify`. To repeat just that journey, build with
+`pnpm build` and run `node tools/qualification/run.mjs --equipment` with the
+same server variable. Use the platform commit above and the UI delivered
+through [PR 49](https://github.com/stanimirivanov/fleetiq-web/pull/49) with
+the knowledge-cutoff correction in this change.
+
+- After the original equipment and load checks the installer signs in afresh.
+  Studio previews and saves revision 2 across six roles. Its six signal views
+  expand to 36 panels. Instructions and the current tenant alert list complete
+  the catalogue. Preview has no acknowledgement action.
+- A separately signed-in viewer pauses LOC-417 and narrows from [1080,1101)
+  to [1090,1091) UTC milliseconds since the epoch. Motor M-417-1 has a
+  92 degC uncertain observation, received 2010 ms later. The exact
+  interpretation is checked over HTTPS. Delay alone cannot identify its cause.
+- The [alert fixture](../../tools/qualification/incident.sql) seeds a separate
+  synthetic evaluation and firing transition. The viewer acknowledges version
+  1 through the platform API. Another account sees the retained receipt and
+  unchanged firing phase. This exercises queue, detail and acknowledgement.
+  It does not qualify rule evaluation, notification delivery or causality.
+- The reviewer opens the generated link with independent grants. The first
+  query is historical. Check revision, focus, interval, reading, equipment
+  knowledge time across refresh and interpretation. After revocation expect
+  HTTP 403, removal of readings and denial on reopening. Separately, the
+  original delayed-data journey verifies that ordinary zoom can include new
+  evidence. Only a shared investigation holds its cutoff across window changes.
+- Use migration 0081 and compatible readers before enabling catalogue writes.
+  To recover, stop those writes and keep a compatible reader for stored
+  revisions. Existing acknowledgements remain in platform history. Operational
+  identity, retention policy and installed routing still need qualification.
+
 ## M05 coordinated telemetry evidence
 
 [Issue 39](https://github.com/stanimirivanov/fleetiq-web/issues/39) exercised
