@@ -19,7 +19,8 @@
     "build": "vite build apps/workspace && node tools/artifact.mjs",
     "preview": "vite preview apps/workspace",
     "dev": "vite apps/workspace",
-    "verify": "pnpm check && pnpm compare && pnpm build && pnpm browser"
+    "verify": "pnpm check && pnpm compare && pnpm build && pnpm browser",
+    "qualify": "pnpm build && node tools/qualification/run.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
@@ -28,6 +29,7 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",
+    "oidc-provider": "9.12.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "7.0.2",

@@ -1,0 +1,47 @@
+# Isolated HTTPS qualification and rollout handoff
+
+The opt-in test runs the production Web build against a real platform process and disposable PostgreSQL. Only the local identity provider and equipment are synthetic. The test never selects a deployed installation. Web CI runs independent contract fixtures. Run this exercise when changing the session, routing, catalogue or platform pin.
+
+## Repeat the test
+
+Use an isolated Linux development host with a local Docker Engine on the standard Unix socket, OpenSSL, NSS `certutil`, Node 24, Corepack and the platform Rust toolchain. The test binds ephemeral loopback ports and provides a synthetic account chooser. Keep this environment private. The identity fixture has an in-memory adapter and intentionally short lifetimes.
+
+1. Prepare a clean [platform revision](https://github.com/stanimirivanov/fleetiq-platform/commit/b25780e4876ac1e74351a65d2fc0253ea994bd1d). Build `cargo build --locked --bin fleetiq-server` there. Set `FLEETIQ_TEST_SERVER` to the absolute path of the resulting executable.
+2. In Web, run `node tools/check-contract.mjs /path/to/platform/contracts/http/dist/openapi.json`. Review the [consumer contract](browser-contract.md) if the pin differs.
+3. Run `pnpm install --frozen-lockfile`, `pnpm exec playwright install --with-deps chromium --only-shell` and `pnpm verify`. Preload the exact PostgreSQL image below. The runner refuses to pull another image.
+4. Run `pnpm qualify`. The process creates a temporary CA, separate browser home and trust database, temporary issuer keys and credentials, a loopback gateway, a local platform and an empty tmpfs-backed database. It bootstraps the installer, then uses authenticated HTTP for provisioning. Chromium uses normal certificate verification. Check the final cleanup line and the exit code. After an abnormal host interruption, inspect remaining temporary resources for this particular run before removal.
+
+```sh
+docker pull postgres@sha256:1a0c23d53c1ad77468c8653fa6eed4f4105cfbef9e6f027bc1dfeb16949a8c29
+```
+
+The runner supplies a fresh database URL and generated settings directly to child processes. It needs no user account, existing identity provider or customer data. It reports stages and counts. Keep credentials, authorization URLs, cookies, browser traces and database contents out of results.
+
+## Observed evidence
+
+The exercise in [issue 12](https://github.com/stanimirivanov/fleetiq-web/issues/12) used the unchanged [Web application at 0947788](https://github.com/stanimirivanov/fleetiq-web/tree/09477887c5c62477d490ce6ec785ee2456facea4/apps/workspace), the platform revision above built from a clean Git archive with Cargo locked offline and dev debug information disabled, Node 24.22.3, Chromium 159.0.8154.6 and PostgreSQL 18.6. SHA-256 values identify the local artifacts. Compiler and build environment changes may change these bytes.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Web JavaScript | `4da2be4ac7c806f260e5e10ffd9b1f750f19485407ad80032bb6741e7918b333` |
+| Platform server | `f13ab75bb06e09b0c2bf21a3f52daf7270ef5ecf0589ca0215d67cc43848768d` |
+| Published OpenAPI | `33d3944ed75d69178ada29317253ff84968f8d69d73eeb1e06ff0804f378b7b9` |
+
+| Check | Result |
+| --- | --- |
+| Browser sign-in | Two synthetic identities completed the authorization code flow. The session endpoint returned 200. |
+| Tenant separation | Two tenants had one distinct asset each. Switching changed the visible row. |
+| Revocation | The installer removed one read grant. The next asset request returned 403, cleared the row and refreshed grants. The remaining tenant still loaded. |
+| Natural expiry | The short-lived identity expired. Web removed the equipment and the real session endpoint returned 401. |
+| Explicit logout | A separate fresh session signed out, showed sign-in and returned 401 on a subsequent session request. |
+| Cleanup | The server stopped, the disposable container was absent and the temporary trust directory was removed. |
+
+## Deployment owner and recovery
+
+At [deployment c2aad64](https://github.com/stanimirivanov/fleetiq-deploy/tree/c2aad64891586fb470d7fc3ae6ccfad7ba51f352/local) the artifact lock still selects fleetiq-ui. The edge image copies its `apps/web/dist` into `/srv`. The gateway forwards the API and serves the original UI at the root. This exercise runs independently of that installation. No existing image, lock, origin, provider registration or routing was changed.
+
+1. Web supplies a separately versioned immutable `apps/workspace/dist` artifact, provenance and compatibility pin. Exclude evaluation bundles and test tooling. The platform owner maintains the compatible API, origin and browser callback rules.
+2. Deployment owns optional admission and routing. Preserve the existing default root. A parallel trial can use a separate HTTPS origin with its own configured platform listener, same-origin API and registered `/api/v1/auth/callback`. The platform redirects to the root. Sharing the current listener or adding a path prefix requires an explicit design for origin validation, callback destination and static paths.
+3. Before admission, verify both frontends on their intended origins, session and tenant isolation, independent upgrades and rollback. Remove the trial route or restore its prior immutable artifact to recover. Keep the existing route and data intact. No database migration is required by these Web changes.
+
+This is an isolated source qualification. Installed packaging, parallel routing, real identity infrastructure, browser coverage, load, soak and rollback belong to the deployment and M08 gates. Publishing needs separate authorization.
