@@ -415,3 +415,36 @@ th:last-child {
   font-size: 14px;
   text-underline-offset: 4px;
 }
+
+.preferences {
+  position: relative;
+  font-size: 14px;
+}
+.preferences summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 10px 0;
+}
+.preferences > div {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 10;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px;
+  width: min(290px, 80vw);
+  display: grid;
+  gap: 14px;
+  box-shadow: 0 12px 30px #0002;
+}
+.preferences select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+.preferences small {
+  color: var(--muted);
+  line-height: 1.55;
+}
