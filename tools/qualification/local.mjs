@@ -140,7 +140,7 @@ export async function port() {
   await new Promise((resolve) => s.close(resolve));
   return value;
 }
-export function gateway(tls, backend) {
+export function gateway(tls, backend, assets) {
   return createServer(tls, (req, res) => {
     if (req.url.startsWith('/api/v1/')) {
       const upstream = request(
@@ -176,10 +176,18 @@ export function gateway(tls, backend) {
       svg: 'image/svg+xml',
     };
     try {
-      const contents = readFileSync(`apps/${app}/dist${path}`);
+      const contents = assets
+        ? assets(app, path.slice(1))
+        : readFileSync(`apps/${app}/dist${path}`);
+      if (!contents) return res.writeHead(404).end();
       res.writeHead(200, {
         'Content-Type': mime[path.split('.').at(-1)],
         'Cache-Control': 'no-store',
+        'Content-Security-Policy':
+          "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+        'X-Frame-Options': 'DENY',
       });
       res.end(contents);
     } catch {

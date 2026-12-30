@@ -283,3 +283,43 @@ load objectives. Review focus visibility, reading order, announcements,
 contrast, magnification and keyboard-only completion with assistive technology
 on installed devices before admission. Headless WebKit provides engine coverage
 only. Capture the target browser and OS versions during installed review.
+
+## Independent artifact handoff and recovery
+
+Use a reviewed full Web commit and an empty destination name outside the
+checkout. This runs the revision's own build with locked dependencies in a
+temporary Git archive. Use the same Node, pnpm and host toolchain as the checks.
+The verifier currently allows one HTML entry and one hashed script and
+stylesheet per app. Review additional asset types explicitly.
+
+```sh
+pnpm --silent stage "$WEB_COMMIT" "$CANDIDATE"
+pnpm artifact:verify "$CANDIDATE/workspace" workspace "$WORKSPACE_SHA"
+pnpm artifact:verify "$CANDIDATE/studio" studio "$STUDIO_SHA"
+pnpm rehearse "$PRIOR" "$OLD_WORKSPACE_SHA" "$OLD_STUDIO_SHA" \
+  "$CANDIDATE" "$WORKSPACE_SHA" "$STUDIO_SHA"
+```
+
+Record the two manifest SHA-256 values from stage in a separately trusted
+release record. Compare the verified source, platform and OpenAPI pins against
+that record. An adjacent manifest by itself cannot establish provenance.
+Only stage reviewed code. Keep each product directory immutable and serve
+only its verified files at the recorded path. Rebuild the previous pair with
+the same tool and its own revision. The local rehearsal expects different entry
+pages and a compatible HTTP digest. OpenSSL and certutil are required.
+
+The rehearsal checks five selections over loopback HTTPS with temporary trust,
+a separate existing-site marker and a synthetic session endpoint. It checks
+asset bytes, cache and framing policy, route containment and API isolation.
+The connected journeys exercise the same gateway with the actual platform.
+The marker and the API stub do not exercise installed login or legacy code.
+
+Deployment owns pinned images, producer admission and the real switch.
+Keep the existing origin in service. Verify the compatible platform first,
+route the new origin's complete API prefix unchanged, confirm login returns to
+its root and test logout and isolation. Switch Workspace then Studio, checking
+the other selection and historical reads after each change. On errors restore
+the previous verified selections independently, invalidate stale entry pages,
+recheck both apps, old routes, history and sessions, and halt admission.
+Retain prior assets for clients with older pages open. Record installed
+evidence and approval separately before any publication.
