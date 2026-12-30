@@ -1,6 +1,8 @@
 /** @jsxImportSource solid-js */
+
 import { createSignal, type JSX, Match, Show, Switch } from 'solid-js';
 import { render } from 'solid-js/web';
+import { Catalogue } from './equipment.tsx';
 import locomotive from './locomotive.svg';
 import './style.css';
 import { createSession, messages } from './session.ts';
@@ -134,12 +136,7 @@ function App() {
           }
         >
           {(actor) => (
-            <Welcome>
-              <h1>Signed in</h1>
-              <p>
-                Session ends at {new Date(actor.expires_at_ms).toISOString()}.
-              </p>
-            </Welcome>
+            <Catalogue end={actor.expires_at_ms} expire={session.expire} />
           )}
         </Show>
       </main>

@@ -5,3 +5,9 @@ Types and guards in [contract.ts](../../apps/workspace/contract.ts) are hand-der
 Serve the Web root and the FleetIQ API on the same HTTPS origin. Forward the complete `/api/v1/` prefix without rewriting it. A top-level login navigation goes to the platform's fixed login path. Its registered callback returns to the origin root. The platform owns session cookies and identity mapping. A session read validates the actor and absolute expiry. A 401 offers sign-in. Malformed results, denied access and service errors clear the workspace. Client time enforces the display deadline. Server checks remain authoritative.
 
 Explicit logout sends a same-origin POST with the required CSRF marker. Only 204 confirms logout. Other responses leave data hidden and provide a retry. The app drops state before page restoration, rechecks restored pages, ignores superseded requests and signals confirmed sign-out to other open tabs. It stores only the display preference in local storage.
+
+## Tenant and equipment reads
+
+Request at most 25 tenants or assets at a time with the platform's exclusive `after` cursor. A choice is explicit. Only the exact `metadata.read` grant enables equipment reads. Every response is still subject to the platform's current authorization. Reject the entire page on a tenant mismatch. A 403 discards equipment and refreshes the tenant page without automatically retrying the denied request. A 401 ends the local session.
+
+Back and forward navigation use opaque keys mapped to selections in memory for the active identity. Navigation refreshes the grants and re-reads the selected page. No tenant, asset or actor appears in the address. Reload, expiry, logout and restored documents require fresh selection. The catalogue is read-only.

@@ -21,3 +21,16 @@ assert.ok(paths[auth + 'login'].get.responses[303]);
 assert.ok(paths[auth + 'session'].get.responses[200]);
 assert.ok(paths[auth + 'logout'].post.responses[204]);
 console.log('Verified pinned FleetIQ HTTP contract');
+assert.deepEqual(schemas.OperatorTenantPage.required, [
+  'tenants',
+  'next_after',
+]);
+assert.deepEqual(schemas.AssetSummary.required, [
+  'id',
+  'tenant_id',
+  'name',
+  'asset_type',
+]);
+assert.ok(schemas.TenantAction.enum.includes('metadata.read'));
+assert.ok(paths['/api/v1/me/tenants'].get.responses[200]);
+assert.ok(paths['/api/v1/tenants/{tenant_id}/assets'].get.responses[403]);
