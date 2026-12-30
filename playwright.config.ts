@@ -6,7 +6,7 @@ const targets = labs
   : ['apps/workspace'];
 export default defineConfig({
   testDir: './tests/browser',
-  testMatch: labs ? 'compare.spec.ts' : '{workspace,session}.spec.ts',
+  testMatch: labs ? 'compare.spec.ts' : '{workspace,session,catalogue}.spec.ts',
   workers: 1,
   use: {
     viewport: { width: 1366, height: 768 },
