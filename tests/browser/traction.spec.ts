@@ -1219,3 +1219,33 @@ test('shared assignment links request the exact earlier generation and reject su
   ).toHaveCount(0);
   await expect(page.getByText(/unavailable/i).first()).toBeVisible();
 });
+
+test.describe('reading preferences', () => {
+  test.use({ timezoneId: 'America/New_York' });
+  test('keeps canonical evidence and requests while switching presentation', async ({
+    page,
+  }) => {
+    const reads: string[] = [];
+    await page.route(current, (r) => {
+      reads.push(r.request().url());
+      return r.fulfill({ json: snapshot() });
+    });
+    await setup(page);
+    await open(page);
+    const card = page.locator('article').first();
+    await expect(card).toContainText('118.00000000000000001');
+    const before = [...reads];
+    await page.getByText('Display', { exact: true }).press('Enter');
+    await page.getByLabel('Temperature unit').selectOption('°F');
+    await page.getByLabel('Reading time zone').selectOption('local');
+    await expect(card).toContainText('≈244.40');
+    await expect(card).toContainText('°F');
+    await expect(card).toContainText('118.00000000000000001 °C');
+    await expect(card).toContainText('05:00:00.000 GMT-04:00 America/New_York');
+    await expect(card).toContainText('2026-10-06 09:00:00.000 UTC');
+    await expect(card).toContainText('good');
+    await page.getByLabel('Temperature unit').selectOption('source');
+    await expect(card).not.toContainText('°F');
+    expect(reads).toEqual(before);
+  });
+});

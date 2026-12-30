@@ -1,6 +1,6 @@
 # Browser contract
 
-Types and guards in [contract.ts](../../apps/workspace/contract.ts) are hand-derived from the [published platform contract](https://github.com/stanimirivanov/fleetiq-platform/blob/6f00a79c53ce24b63d8d06752d42a6c91e29b2f7/contracts/http/dist/openapi.json). Run `node tools/check-contract.mjs /path/to/openapi.json` against that revision. The check fails on any changed bytes. Review changes, adapt guards and browser tests and update the pin together. Normal Web builds and tests require no checkout of other projects.
+Types and guards in [contract.ts](../../apps/workspace/contract.ts) are hand-derived from the [published platform contract](https://github.com/stanimirivanov/fleetiq-platform/blob/acb1f80bc2df9bf874becf880cd78d6a38776444/contracts/http/dist/openapi.json). Run `node tools/check-contract.mjs /path/to/openapi.json` against that revision. The check fails on any changed bytes. Review changes, adapt guards and browser tests and update the pin together. Normal Web builds and tests require no checkout of other projects.
 
 Serve the Web root and the FleetIQ API on the same HTTPS origin. Forward the complete `/api/v1/` prefix without rewriting it. A top-level login navigation goes to the platform's fixed login path. Its registered callback returns to the origin root. The platform owns session cookies and identity mapping. A session read validates the actor and absolute expiry. A 401 offers sign-in. Malformed results, denied access and service errors clear the workspace. Client time enforces the display deadline. Server checks remain authoritative.
 
@@ -141,3 +141,11 @@ Assigners can compare the current and proposed requirements, explicitly activate
 Open or refresh Workspace to read the current selection. Only a successful generation-zero response allows a draft lookup. A retired selection, denial or unavailable service never falls back to a draft. In-progress views keep their selected revision until reopened or refreshed. Version 1 investigation fragments keep the exact local draft. Version 2 appends the positive equipment assignment generation and requires a fresh exact match on both generation and revision. Neither link grants access or freezes observation history.
 
 Install the merged server and upgrade viewers before activation. Stop changes and retire or roll back affected assignments to recover. Retain readers for historical selections. A legacy viewer would ignore assignments.
+
+The Display controls in both apps affect current reading cards for this page only.
+Recognized Celsius and Fahrenheit values (`degC`, `°C`, `degF`, `°F`) may
+show an approximate two-decimal conversion alongside exact source evidence.
+Text, withheld values and unsupported conversions stay in source form. Local
+time includes the browser zone and offset alongside UTC. History, thresholds,
+alerts, query bounds and investigation identities are independent of display
+choices. Reload restores source units and UTC.

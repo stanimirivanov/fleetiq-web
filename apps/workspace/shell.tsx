@@ -12,6 +12,7 @@ import {
 import { render } from 'solid-js/web';
 import { Catalogue, type Designer } from './equipment.tsx';
 import locomotive from './locomotive.svg';
+import { DisplayControls, Presentation } from './presentation.tsx';
 import { Reopen } from './reopen.tsx';
 import './style.css';
 import { createSession, messages } from './session.ts';
@@ -102,7 +103,7 @@ function App(props: { designer: Designer | undefined }) {
     onCleanup(() => window.removeEventListener('hashchange', change));
   });
   return (
-    <>
+    <Presentation>
       <header>
         <div class="wrap top">
           <div class="brand">
@@ -123,6 +124,7 @@ function App(props: { designer: Designer | undefined }) {
           </div>
           <Theme />
           <Show when={session.actor()}>
+            <DisplayControls />
             <button
               type="button"
               onClick={() => {
@@ -203,7 +205,7 @@ function App(props: { designer: Designer | undefined }) {
           )}
         </Show>
       </main>
-    </>
+    </Presentation>
   );
 }
 export function mount(designer?: Designer) {
