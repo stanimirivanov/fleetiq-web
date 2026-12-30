@@ -13,6 +13,7 @@ Start with the [product vision](docs/product/vision.md), the [traction incident]
 ## Engineering
 
 - [System context](docs/architecture/system-context.md)
+- [Isolated HTTPS qualification and deployment handoff](docs/architecture/qualification.md)
 - [Repository ownership and handoff](docs/architecture/repository-boundaries.md)
 - [Architecture decisions](docs/architecture/decisions/README.md)
 - [Technology evaluation protocol](docs/architecture/evaluation.md)
