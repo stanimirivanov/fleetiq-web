@@ -116,6 +116,13 @@ function Editor(props: {
         <Show when={d.authorized()}>
           <button
             type="button"
+            disabled={d.locked() || d.copying()}
+            onClick={() => void d.detach()}
+          >
+            Copy assigned layout to draft
+          </button>
+          <button
+            type="button"
             class="save"
             disabled={
               d.phase() !== 'retry' &&

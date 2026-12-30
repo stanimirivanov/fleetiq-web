@@ -1,6 +1,7 @@
 /** @jsxImportSource solid-js */
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import type { EditorScope } from '../workspace/equipment.tsx';
+import { fetchLayer, reconcile } from '../workspace/layout.ts';
 import {
   fingerprint,
   type Inspection,
@@ -58,7 +59,10 @@ function library(v: unknown): v is Library {
     )
   );
 }
-type Proposal = Inspection & { action: 'activate' | 'rollback' };
+type Proposal = Inspection & {
+  review: ReturnType<typeof reconcile>;
+  action: 'activate' | 'rollback';
+};
 export function Assignments(props: {
   scope: EditorScope;
   refresh: () => void;
@@ -105,12 +109,24 @@ export function Assignments(props: {
     say('Rechecking equipment…');
     const r = await send('preview', { digest });
     if (!r || signal.aborted) return;
+    const sheet = current()?.active.generation
+      ? await fetchLayer(props.scope, signal, 'customer')
+      : undefined;
+    if (signal.aborted) return;
     wait(false);
-    if (r.code !== 200 || !inspection(r.value, digest)) {
+    if (
+      (current()?.active.generation && !sheet) ||
+      r.code !== 200 ||
+      !inspection(r.value, digest)
+    ) {
       say('Preview unavailable. Refresh assignments.');
       return;
     }
-    offer({ ...r.value, action });
+    offer({
+      ...r.value,
+      action,
+      review: sheet ? reconcile(r.value, sheet) : { edits: [], conflicts: [] },
+    });
     say(
       r.value.reason
         ? 'Incompatible · ' + r.value.reason
@@ -251,6 +267,28 @@ export function Assignments(props: {
                   <p>
                     SHA-256 · <code>{p.digest}</code>
                   </p>
+                  <Show
+                    when={p.review.edits.length || p.review.conflicts.length}
+                  >
+                    <p>
+                      {p.review.edits.length} shared edits carry forward.{' '}
+                      {p.review.conflicts.length} need review.
+                    </p>
+                    <For each={p.review.conflicts}>
+                      {(c) => (
+                        <p>
+                          {c.property} · {c.edit.field} · {c.edit.value} →{' '}
+                          {c.incoming ?? 'No compatible panel'}
+                        </p>
+                      )}
+                    </For>
+                    <Show when={p.review.conflicts.length}>
+                      <p>
+                        Conflicting edits stay in history. After switching,
+                        resolve them in Workspace under Customer layout.
+                      </p>
+                    </Show>
+                  </Show>
                   <Show when={!p.reason}>
                     <button
                       type="button"

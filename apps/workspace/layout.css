@@ -62,3 +62,27 @@
   border-radius: 8px;
   font: inherit;
 }
+
+.layout-review {
+  margin: 12px 0;
+  padding: 14px;
+  border-inline-start: 4px solid var(--accent);
+  background: var(--wash);
+  color: var(--text);
+}
+.layout-review .row,
+.layout-settings details > .row {
+  margin-top: 12px;
+}
+.layout-settings input[type="number"] {
+  background: var(--paper);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-left: 10px;
+  padding: 8px;
+  max-width: 9rem;
+}
+.layout-settings fieldset {
+  margin-bottom: 10px;
+}

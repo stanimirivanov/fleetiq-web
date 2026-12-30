@@ -167,3 +167,24 @@ The original installed manifest, signal definitions, telemetry rights and
 investigation links remain unchanged. Shared investigations read the pinned
 manufacturer assignment independently of the sender's presentation.
 To recover, disable writes and retain the compatible Platform and history.
+
+### Upgrades and recovery
+
+Studio previews shared edits against the proposed package before an assignment
+switch or rollback. The preview is advisory. Workspace compares each saved
+field with its original manufacturer value and the current value on load.
+Only a unique property ID and version with the same kind, unit, publisher and
+equipment types can carry across releases. Panel order can change. Incoming
+values win provisionally on conflict. Review shared conflicts in Customer
+layout and private ones in My layout. Keep the saved field or accept the
+incoming field. Edits without a safe match can only be dropped. Cancel
+discards the preview. No history changes until save or reset.
+
+Preview an earlier revision by number to reconcile it against today's active
+assignment. Save appends a revision against the latest known layer revision,
+assignment generation and digest. Assignment rollback is a separate Studio
+operation. For an independent design, use Copy assigned layout to draft in
+Studio after resolving shared conflicts. This copies the template and shared
+fields into the editor without personal settings or an automatic save. Saving
+uses ordinary draft rights and changes the tenant's local traction draft for
+unassigned equipment. The installed package stays intact.

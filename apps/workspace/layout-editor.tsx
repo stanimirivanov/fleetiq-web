@@ -4,8 +4,10 @@ import {
   apply,
   type Edit,
   effective,
+  fetchLayer,
   type Layouts,
   layerResult,
+  reconcile,
   type Sheet,
 } from './layout.ts';
 import { packageRequest, template } from './packages.ts';
@@ -26,6 +28,15 @@ export function LayoutEditor(props: Context) {
           {(mine) => <span>Personal revision {mine().revision}</span>}
         </Show>
       </div>
+      <Show when={reconcile(base, customer).conflicts.length}>
+        <p role="status">
+          Some shared edits need review by an assignment administrator. These
+          fields use the manufacturer layout.
+        </p>
+      </Show>
+      <Show when={personal && reconcile(base, personal).conflicts.length}>
+        <p role="status">Review conflicting widths in My layout.</p>
+      </Show>
       <Show when={props.scope.actions?.includes('dashboards.assign')}>
         <Fields {...props} source={original} sheet={customer} />
       </Show>
@@ -46,7 +57,34 @@ function Fields(props: Context & { source: Template; sheet: Sheet }) {
   const { base } = props.layers;
   const shared = sheet.layer === 'customer';
   const title = shared ? 'Customer' : 'My';
-  const [edits, set] = createSignal(effective(base, sheet));
+  const initial = reconcile(base, sheet);
+  const [edits, set] = createSignal(initial.edits);
+  const [pending, conflicts] = createSignal(initial.conflicts);
+  const [restoring, restore] = createSignal(0);
+  let earlier!: HTMLInputElement;
+  function preview(candidate: Sheet) {
+    const result = reconcile(base, candidate);
+    conflicts(result.conflicts);
+    set(result.edits);
+    restore(candidate === sheet ? 0 : candidate.revision);
+    say('');
+  }
+  async function history() {
+    const n = earlier.valueAsNumber;
+    if (!Number.isInteger(n) || n < 1 || n >= sheet.revision)
+      return say('Choose an earlier revision.');
+    wait(true);
+    const old = await fetchLayer(
+      props.scope,
+      controller.signal,
+      sheet.layer,
+      n,
+    );
+    if (controller.signal.aborted) return;
+    wait(false);
+    if (!old) return say('Revision unavailable. Check access and refresh.');
+    preview(old);
+  }
   const [busy, wait] = createSignal(false);
   const [message, say] = createSignal('');
   const controller = new AbortController();
@@ -107,75 +145,140 @@ function Fields(props: Context & { source: Template; sheet: Sheet }) {
           ? 'Shared with viewers of this equipment. Leave a label blank to use the manufacturer label.'
           : 'Only you see these widths. Inherit uses the customer layout.'}
       </p>
-      <Show
-        when={!sheet.edits.length || sheet.digest === base.digest}
-        fallback={
-          <p role="status">
-            Earlier edits are pinned to another package. Review before changing
-            them.
-          </p>
-        }
-      >
-        <fieldset disabled={busy()}>
-          <legend>
-            {shared ? 'Shared panel settings' : 'Private panel settings'}
-          </legend>
-          <For each={source.panels}>
-            {(p, i) => (
-              <div class="layout-line">
-                <div>
-                  <strong>{p.label}</strong>
-                  <small>
-                    {p.property_id} · v{p.version}
-                  </small>
-                </div>
-                <Show when={shared}>
-                  <label>
-                    Customer label {i() + 1}
-                    <input
-                      maxlength="128"
-                      placeholder={p.label}
-                      value={field(i() + 1, 'label')}
-                      onInput={(e) =>
-                        change(i() + 1, 'label', e.currentTarget.value)
-                      }
-                    />
-                  </label>
-                </Show>
-                <label>
-                  {title} width {i() + 1}
-                  <select
-                    value={field(i() + 1, 'width')}
-                    onChange={(e) =>
-                      change(i() + 1, 'width', e.currentTarget.value)
-                    }
-                  >
-                    <option value="">Inherit · {p.width}</option>
-                    <option value="standard">Standard</option>
-                    <option value="wide">Wide</option>
-                  </select>
-                </label>
-              </div>
-            )}
-          </For>
-          <div class="row">
-            <button
-              class="action"
-              type="button"
-              onClick={() => void save(edits())}
-            >
-              Save {title.toLowerCase()} layout
-            </button>
-            <button
-              type="button"
-              disabled={!sheet.revision}
-              onClick={() => void save([])}
-            >
-              Reset {title.toLowerCase()} layout
-            </button>
-          </div>
-        </fieldset>
+      <Show when={sheet.revision > 1}>
+        <div class="row">
+          <label>
+            Earlier {sheet.layer} revision
+            <input
+              type="number"
+              min="1"
+              max={sheet.revision - 1}
+              ref={earlier}
+              value={sheet.revision - 1}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={busy()}
+            onClick={() => void history()}
+          >
+            Preview revision
+          </button>
+        </div>
       </Show>
+      <Show when={restoring()}>
+        <p role="status">Restoring revision {restoring()} as a new revision.</p>
+      </Show>
+      <For each={pending()}>
+        {(conflict) => (
+          <div class="layout-review">
+            <strong>
+              {conflict.property} · {conflict.edit.field}
+            </strong>
+            <p>Saved · {conflict.edit.value}</p>
+            <p>
+              {conflict.target
+                ? 'Incoming · ' + conflict.incoming
+                : 'No unique compatible panel in this package.'}
+            </p>
+            <div class="row">
+              <Show when={conflict.target}>
+                {(target) => (
+                  <button
+                    type="button"
+                    disabled={busy()}
+                    onClick={() => {
+                      change(
+                        target(),
+                        conflict.edit.field,
+                        conflict.edit.value,
+                      );
+                      conflicts((items) =>
+                        items.filter((item) => item !== conflict),
+                      );
+                    }}
+                  >
+                    Keep {conflict.edit.value}
+                  </button>
+                )}
+              </Show>
+              <button
+                type="button"
+                disabled={busy()}
+                onClick={() =>
+                  conflicts((items) =>
+                    items.filter((item) => item !== conflict),
+                  )
+                }
+              >
+                {conflict.target ? 'Use incoming' : 'Drop this edit'}
+              </button>
+            </div>
+          </div>
+        )}
+      </For>
+      <fieldset disabled={busy() || !!pending().length}>
+        <legend>
+          {shared ? 'Shared panel settings' : 'Private panel settings'}
+        </legend>
+        <For each={source.panels}>
+          {(p, i) => (
+            <div class="layout-line">
+              <div>
+                <strong>{p.label}</strong>
+                <small>
+                  {p.property_id} · v{p.version}
+                </small>
+              </div>
+              <Show when={shared}>
+                <label>
+                  Customer label {i() + 1}
+                  <input
+                    maxlength="128"
+                    placeholder={p.label}
+                    value={field(i() + 1, 'label')}
+                    onInput={(e) =>
+                      change(i() + 1, 'label', e.currentTarget.value)
+                    }
+                  />
+                </label>
+              </Show>
+              <label>
+                {title} width {i() + 1}
+                <select
+                  value={field(i() + 1, 'width')}
+                  onChange={(e) =>
+                    change(i() + 1, 'width', e.currentTarget.value)
+                  }
+                >
+                  <option value="">Inherit · {p.width}</option>
+                  <option value="standard">Standard</option>
+                  <option value="wide">Wide</option>
+                </select>
+              </label>
+            </div>
+          )}
+        </For>
+        <div class="row">
+          <button
+            class="action"
+            type="button"
+            onClick={() => void save(edits())}
+          >
+            Save {title.toLowerCase()} layout
+          </button>
+          <button
+            type="button"
+            disabled={!sheet.revision}
+            onClick={() => void save([])}
+          >
+            Reset {title.toLowerCase()} layout
+          </button>
+        </div>
+      </fieldset>
+      <button type="button" disabled={busy()} onClick={() => preview(sheet)}>
+        Cancel edits
+      </button>
       <p role="status">{message()}</p>
     </details>
   );
