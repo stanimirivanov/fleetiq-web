@@ -33,6 +33,11 @@ const actions = [
   'dashboards.read',
   'dashboards.create',
   'dashboards.edit',
+  'dashboards.review',
+  'dashboards.publish',
+  'dashboards.distribute',
+  'dashboards.install',
+  'dashboards.assign',
 ] as const;
 export type Tenant = { tenant_id: string; actions: (typeof actions)[number][] };
 export type Asset = {
