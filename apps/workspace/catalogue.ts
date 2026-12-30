@@ -121,6 +121,8 @@ export function createCatalogue(expire: () => void) {
     });
   });
   return {
+    read,
+    denied: () => void loadTenants({ ...position(), assets: [] }, true),
     page,
     list,
     selected,

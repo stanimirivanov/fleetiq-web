@@ -281,3 +281,128 @@ th:last-child {
     padding: 12px;
   }
 }
+.traction > .row:first-child {
+  justify-content: space-between;
+}
+.traction .title {
+  margin: 16px 0 10px;
+}
+.traction h2 {
+  margin: 6px 0 0;
+  font-size: clamp(23px, 2.1vw, 34px);
+}
+.traction h2:focus {
+  outline: none;
+}
+.traction .revision {
+  margin-left: auto;
+  border-radius: 20px;
+  padding: 5px 13px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 14px;
+}
+.instruments {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(345px, 100%), 1fr));
+  gap: 18px;
+}
+.instruments article {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 22px;
+  background: linear-gradient(145deg, var(--wash), var(--paper) 64%);
+}
+.instruments h3 {
+  margin: 0 0 2px;
+  font-size: 18px;
+  font-weight: 650;
+}
+.instruments code,
+.instruments dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.measurement,
+.flags {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.measurement,
+.missing {
+  padding: 24px 0 14px;
+}
+.measurement strong {
+  font-size: clamp(23px, 2.1vw, 32px);
+  line-height: 1.13;
+  letter-spacing: -0.035em;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+}
+.measurement span {
+  font-size: 19px;
+  color: var(--muted);
+}
+.flags span {
+  border: 1px solid var(--line);
+  font-size: 13px;
+  text-transform: capitalize;
+  border-radius: 6px;
+  background: var(--paper);
+  padding: 3px 8px;
+}
+.flags [data-level="good"],
+.flags [data-level="fresh"] {
+  color: var(--accent);
+}
+.flags [data-level="invalid"],
+.flags [data-level="uncertain"],
+.flags [data-level="future"],
+.flags [data-level="stale"] {
+  color: #894407;
+  background: #fff0d9;
+}
+.instruments dl {
+  font-size: 13px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 7px 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin: 18px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.instruments dd {
+  margin: 0;
+  text-align: right;
+}
+.traction-link {
+  color: var(--accent);
+  padding: 7px 10px;
+}
+.catalogue:has(.traction) {
+  margin: 18px auto;
+}
+.catalogue:has(.traction) .heading h1 {
+  font-size: 26px;
+  margin: 0;
+}
+.catalogue:has(.traction) .heading .eyebrow {
+  display: none;
+}
+.catalogue:has(.traction) .box {
+  margin-top: 14px;
+  padding: 18px 22px;
+}
+.catalogue:has(.traction) .grants {
+  margin-top: 12px;
+}
+
+.traction .snapshot-note {
+  margin: 0 0 14px;
+  max-width: none;
+  font-size: 14px;
+}

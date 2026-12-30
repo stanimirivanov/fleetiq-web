@@ -30,6 +30,9 @@ const actions = [
   'alerts.acknowledge',
   'operations.read',
   'operations.manage',
+  'dashboards.read',
+  'dashboards.create',
+  'dashboards.edit',
 ] as const;
 export type Tenant = { tenant_id: string; actions: (typeof actions)[number][] };
 export type Asset = {
@@ -60,7 +63,7 @@ export function isTenants(v: unknown): v is TenantPage {
         id(t.tenant_id) &&
         Array.isArray(t.actions) &&
         t.actions.length >= 1 &&
-        t.actions.length <= 11 &&
+        t.actions.length <= actions.length &&
         new Set(t.actions).size === t.actions.length &&
         t.actions.every((a) => actions.includes(a)),
     ) &&
