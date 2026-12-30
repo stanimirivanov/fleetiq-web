@@ -9,7 +9,7 @@ Use an isolated Linux development host with a local Docker Engine on the standar
 1. Prepare a clean [platform revision](https://github.com/stanimirivanov/fleetiq-platform/commit/6f00a79c53ce24b63d8d06752d42a6c91e29b2f7). Build `cargo build --locked --bin fleetiq-server` there. Set `FLEETIQ_TEST_SERVER` to the absolute path of the resulting executable.
 2. In Web, run `node tools/check-contract.mjs /path/to/platform/contracts/http/dist/openapi.json`. Review the [consumer contract](browser-contract.md) if the pin differs.
 3. Run `pnpm install --frozen-lockfile`, `pnpm exec playwright install --with-deps chromium --only-shell` and `pnpm verify`. Preload the exact PostgreSQL image below. The runner refuses to pull another image.
-4. Run `pnpm qualify`. This builds both apps once, checks the legacy authoring API and viewer, then runs the Studio and equipment exercises in fresh installations. Each process creates a temporary CA, separate browser home and trust database, temporary issuer keys and credentials, a loopback gateway, a local platform and an empty tmpfs-backed database. It bootstraps the installer, then uses authenticated HTTP for provisioning. Chromium uses normal certificate verification. Check all three cleanup lines and the final exit code. After an abnormal host interruption, inspect remaining temporary resources for this particular run before removal.
+4. Run `pnpm qualify`. This builds both apps once, checks the legacy authoring API and viewer, then runs the Studio, equipment and distribution exercises in fresh installations. Each process creates a temporary CA, separate browser home and trust database, temporary issuer keys and credentials, a loopback gateway, a local platform and an empty tmpfs-backed database. It bootstraps the installer, then uses authenticated HTTP for provisioning. Chromium uses normal certificate verification. Check all four cleanup lines and the final exit code. After an abnormal host interruption, inspect remaining temporary resources for this particular run before removal.
 
 ```sh
 docker pull postgres@sha256:1a0c23d53c1ad77468c8653fa6eed4f4105cfbef9e6f027bc1dfeb16949a8c29
@@ -17,12 +17,55 @@ docker pull postgres@sha256:1a0c23d53c1ad77468c8653fa6eed4f4105cfbef9e6f027bc1df
 
 The runner supplies a fresh database URL and generated settings directly to child processes. It needs no user account, existing identity provider or customer data. It reports stages and counts. Keep credentials, authorization URLs, cookies, browser traces and database contents out of results.
 
+## M07 offline package transfer
+
+[Issue 53](https://github.com/stanimirivanov/fleetiq-web/issues/53) exercises
+the [release controls](https://github.com/stanimirivanov/fleetiq-web/pull/54)
+and [customer workflow](https://github.com/stanimirivanov/fleetiq-web/commit/765955c32cce1bbb8bbd29d2473a6236bb6fc8a4)
+using the [platform package API](https://github.com/stanimirivanov/fleetiq-platform/commit/6f00a79c53ce24b63d8d06752d42a6c91e29b2f7).
+After the build, repeat the fourth journey alone with
+`node tools/qualification/run.mjs --distribution`. Use the same binary and
+environment as above.
+
+| Tenant | Synthetic identity | Responsibility |
+| --- | --- | --- |
+| north | installer | Provision both tenants, author, publish and export in north |
+| north | reviewer | Check the saved template and public content independently |
+| south | viewer | Approve a publisher fingerprint and open the assigned dashboard |
+| south | customer | Inspect, install, activate and roll back on selected equipment |
+
+The fixture creates matching local equipment IDs in both tenants. Only
+north receives observations. The north reviewer and customer installer
+must each get HTTP 403 for a selection in the opposite tenant. Neither
+tenant needs a network connection to the other for file transfer.
+
+1. Save a six-position template without telemetry access. Review and
+   publish revision 1. Download the exact JSON file, compare the SHA-256
+   with the separate source evidence and check the public field set.
+2. Reject a file before approval, the approved file on ambiguous LOC-423
+   and a file changed by one space. Install the original on LOC-417.
+   Workspace must still report no saved dashboard until activation.
+3. Save revision 2 with presentation settings, review again and transfer
+   its new fingerprint. Confirm the customer still sees revision 1 after
+   installation. Activate revision 2, open the 12 panels and save a
+   paused investigation link. The north reading must be absent.
+4. Preview both definitions and roll back to revision 1 at generation 3.
+   Open the earlier link at generation 2 under a fresh session. The source
+   and neighboring equipment remain unassigned.
+
+The test uses two tenants on one disposable HTTPS service. The browser
+downloads and uploads local bytes. Separate synthetic sessions simulate
+the authenticated fingerprint channel. Production operators must establish
+that channel independently. No deployed installation, signing keys or
+physical transfer media are qualified here. For rollout and recovery see
+[customer adoption](browser-contract.md#customer-adoption).
+
 ## M06 incident and handoff
 
 [Issue 46](https://github.com/stanimirivanov/fleetiq-web/issues/46) extends the
 equipment journey in `pnpm qualify`. To repeat just that journey, build with
 `pnpm build` and run `node tools/qualification/run.mjs --equipment` with the
-same server variable. Use the platform commit above and the UI delivered
+same server variable. Original evidence used [platform 7862755](https://github.com/stanimirivanov/fleetiq-platform/commit/786275580454ed45adc1f6225a1d667755ddb3d1) and the UI delivered
 through [PR 49](https://github.com/stanimirivanov/fleetiq-web/pull/49) with
 the knowledge-cutoff correction in this change.
 
