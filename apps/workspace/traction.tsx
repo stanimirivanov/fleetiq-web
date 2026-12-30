@@ -77,6 +77,7 @@ export function Traction(props: Scope & { close: () => void }) {
               <CoordinatedView
                 scope={props}
                 definition={doc.definition}
+                revision={doc.revision}
                 catalogue={doc.catalogue}
                 close={() =>
                   doc.catalogue ? props.close() : setMonitor(false)

@@ -999,3 +999,119 @@ test('alert queue permission is independent of telemetry and discards late detai
   await expect(page.getByText(/Evaluation ·/)).toHaveCount(0);
   expect(queries).toBe(0);
 });
+
+test('share a paused selection, reopen exact revision under fresh grants and reject a denied selection', async ({
+  page,
+}) => {
+  const reads: Query[] = [];
+  await setup(page);
+  await page.route(saved, (r) => r.fulfill({ json: catalogueDoc() }));
+  await page.route(grouped, (r) => {
+    const q = r.request().postDataJSON();
+    reads.push(q);
+    return r.fulfill({ json: frameFor(q) });
+  });
+  await open(page);
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('slider').press('ArrowLeft');
+  await page.getByRole('button', { name: 'Focus panel' }).nth(1).click();
+  await page.getByRole('button', { name: 'Share investigation' }).click();
+  const link = await page.getByLabel('Investigation link').inputValue();
+  expect(page.url()).not.toContain('#');
+  expect(decodeURIComponent(link)).not.toMatch(
+    /118\.0|viewer|specialist|v1.abcdef/,
+  );
+  const paused = reads.at(-1)?.mode;
+  let latest = 0;
+  reads.length = 0;
+  await page.route('**/auth/session', (r) =>
+    r.fulfill({
+      json: { actor_id: 'second', expires_at_ms: Date.now() + 90000 },
+    }),
+  );
+  await page.route('**/assets/loco%2041', (r) =>
+    r.fulfill({
+      json: {
+        tenant_id: 'north',
+        id: 'loco 41',
+        asset_type: { id: 'vehicle', version: 1 },
+        name: 'Unit 41',
+        external_identifiers: [],
+      },
+    }),
+  );
+  await page.route(saved, (r) => {
+    latest++;
+    return r.fulfill({ json: { ...doc, revision: 5 } });
+  });
+  await page.route('**/traction/revisions/4', (r) =>
+    r.fulfill({ json: catalogueDoc() }),
+  );
+  await page.goto('about:blank');
+  await page.goto(link);
+  await expect(page.getByText('second', { exact: true })).toBeVisible();
+  await expect(page.getByText('Paused', { exact: true })).toBeVisible();
+  expect(reads.map((q) => q.mode)).toEqual([paused]);
+  expect(latest).toBe(0);
+  await expect(page.locator('article.focused h3')).toHaveText('gauge');
+  await expect(page.getByRole('slider')).toHaveValue('1791277205999');
+  await page.getByRole('button', { name: 'Resume live' }).click();
+  await expect(page.getByText('Live', { exact: true })).toBeVisible();
+  await page.route('**/me/tenants?*', (r) =>
+    r.fulfill({ json: { tenants: [], next_after: null } }),
+  );
+  await page.goto('about:blank');
+  await page.goto(link);
+  await expect(page.getByText(/Investigation unavailable/)).toBeVisible();
+  await expect(page.locator('.measurement')).toHaveCount(0);
+});
+
+test('untrusted links reject malformed or wrong revisions and cancel a late read on exit', async ({
+  page,
+}) => {
+  await setup(page);
+  const fragment =
+    '#investigation=' +
+    encodeURIComponent(
+      JSON.stringify([1, 'north', 'loco 41', 4, 100, 200, 300, null, null]),
+    );
+  let queries = 0;
+  await page.route(grouped, (r) => {
+    queries++;
+    return r.fulfill({ status: 403 });
+  });
+  await page.route('**/assets/loco%2041', (r) =>
+    r.fulfill({
+      json: {
+        tenant_id: 'north',
+        id: 'loco 41',
+        asset_type: { id: 'vehicle', version: 1 },
+        name: 'Unit 41',
+        external_identifiers: [],
+      },
+    }),
+  );
+  await page.route('**/traction/revisions/4', (r) =>
+    r.fulfill({ json: { ...doc, revision: 5 } }),
+  );
+  await page.goto('/#investigation=bad');
+  await expect(page.getByText(/Investigation unavailable/)).toBeVisible();
+  await page.goto('/' + fragment);
+  await expect(page.getByText(/Investigation unavailable/)).toBeVisible();
+  let finish!: () => void;
+  const wait = new Promise<void>((r) => {
+    finish = r;
+  });
+  await page.route('**/traction/revisions/4', async (r) => {
+    await wait;
+    await r.fulfill({ json: doc });
+  });
+  const request = page.waitForRequest('**/traction/revisions/4');
+  await page.goto('/' + fragment);
+  await request;
+  await page.getByText('Back to equipment').click();
+  finish();
+  await expect(page.getByLabel('Tenant', { exact: true })).toBeVisible();
+  await expect(page.getByText('Shared investigation')).toHaveCount(0);
+  expect(queries).toBe(0);
+});

@@ -2,9 +2,11 @@
 import { createSignal, For, Index, Show } from 'solid-js';
 import { Alerts } from './alerts.tsx';
 import { type Cell, key, type Series } from './frames.ts';
+import { type Investigation, matchesPanel, panelRef } from './investigation.ts';
 import { createMonitor, type Range } from './monitor-state.ts';
 import { Provenance } from './provenance.tsx';
 import { Reading } from './reading.tsx';
+import { Share } from './share.tsx';
 import type { Catalogue, View } from './traction-contract.ts';
 import { type Definition, instant } from './traction-contract.ts';
 import type { Scope } from './traction-controller.ts';
@@ -312,6 +314,8 @@ export function CoordinatedView(props: {
   definition: Definition;
   catalogue?: Catalogue | undefined;
   preview?: boolean;
+  revision?: number;
+  initial?: Investigation | undefined;
   close: () => void;
 }) {
   let root!: HTMLElement;
@@ -319,10 +323,38 @@ export function CoordinatedView(props: {
     props.scope,
     props.definition,
     () => root.clientWidth,
+    props.initial,
   );
   return (
     <section ref={root} aria-label="Telemetry monitor">
       <Controls monitor={m} close={props.close} />
+      <Show when={m.range() && m.frame() && props.revision}>
+        {(revision) => (
+          <Share
+            selection={{
+              tenant: props.scope.asset.tenant_id,
+              asset: props.scope.asset.id,
+              revision: revision(),
+              start: m.range()?.start ?? 0,
+              end: m.range()?.end ?? 0,
+              known: m.known(),
+              cursor: m.cursor() ?? null,
+              focus: m.focus(),
+            }}
+          />
+        )}
+      </Show>
+      <Show when={m.focus() && !m.frame()}>
+        <button
+          type="button"
+          onClick={() => {
+            m.highlight(null);
+            void m.refresh();
+          }}
+        >
+          Clear panel focus
+        </button>
+      </Show>
       <Show when={props.catalogue?.instructions}>
         {(msg) => (
           <aside class="instructions">
@@ -355,7 +387,32 @@ export function CoordinatedView(props: {
           {(cell) => (
             <Show when={key(cell())} keyed>
               {(_identity) => (
-                <article classList={{ wide: cell().panel.width === 'wide' }}>
+                <article
+                  classList={{
+                    wide: cell().panel.width === 'wide',
+                    focused: matchesPanel(m.focus(), props.definition, cell()),
+                  }}
+                >
+                  <Show when={m.range() && props.revision}>
+                    <button
+                      type="button"
+                      class="focus-panel"
+                      aria-pressed={matchesPanel(
+                        m.focus(),
+                        props.definition,
+                        cell(),
+                      )}
+                      onClick={() =>
+                        m.highlight(
+                          matchesPanel(m.focus(), props.definition, cell())
+                            ? null
+                            : panelRef(props.definition, cell()),
+                        )
+                      }
+                    >
+                      Focus panel
+                    </button>
+                  </Show>
                   <Show when={cell().role}>
                     <span class="eyebrow">
                       {cell().role} · {cell().asset.id}
