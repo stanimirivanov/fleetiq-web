@@ -163,9 +163,12 @@ export function gateway(tls, backend) {
       req.pipe(upstream);
       return;
     }
-    if (req.url !== '/' && !/^\/assets\/[\w.-]+\.(js|css|svg)$/.test(req.url))
+    const studio = req.url.startsWith('/studio/');
+    const app = studio ? 'studio' : 'workspace';
+    const resource = studio ? req.url.slice('/studio'.length) : req.url;
+    if (resource !== '/' && !/^\/assets\/[\w.-]+\.(js|css|svg)$/.test(resource))
       return res.writeHead(404).end();
-    const path = req.url === '/' ? '/index.html' : req.url;
+    const path = resource === '/' ? '/index.html' : resource;
     const mime = {
       html: 'text/html',
       css: 'text/css',
@@ -173,7 +176,7 @@ export function gateway(tls, backend) {
       svg: 'image/svg+xml',
     };
     try {
-      const contents = readFileSync(`apps/workspace/dist${path}`);
+      const contents = readFileSync(`apps/${app}/dist${path}`);
       res.writeHead(200, {
         'Content-Type': mime[path.split('.').at(-1)],
         'Cache-Control': 'no-store',
