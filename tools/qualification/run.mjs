@@ -116,7 +116,11 @@ try {
     browser,
     origin,
     (fixture = 'traction') => {
-      if (!['traction', 'equipment', 'delayed', 'load'].includes(fixture))
+      if (
+        !['traction', 'equipment', 'delayed', 'load', 'incident'].includes(
+          fixture,
+        )
+      )
         throw Error('Unknown fixture');
       stage = 'synthetic history';
       docker(

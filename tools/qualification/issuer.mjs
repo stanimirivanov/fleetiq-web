@@ -5,7 +5,7 @@ import Provider from 'oidc-provider';
 export const random = () => randomBytes(32).toString('hex');
 export const authority = 'qualification-oidc';
 export const client = 'web-fixture';
-const subjects = ['installer', 'viewer'];
+const subjects = ['installer', 'viewer', 'reviewer'];
 const lifetime = (ctx) =>
   ctx.oidc.session?.accountId === 'installer' ? 300 : 18;
 

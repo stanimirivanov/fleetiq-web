@@ -37,6 +37,7 @@ export function createMonitor(
   const [restart, setRestart] = createSignal(false);
   const [selection, setSelection] = createSignal<Selection>();
   let recorded = initial?.known ?? 0;
+  let sharedCutoff = !!initial;
   let indexes = new Map<string, number>();
   function clear() {
     batch(() => {
@@ -150,7 +151,9 @@ export function createMonitor(
   function select(next?: Range) {
     stop();
     failures = 0;
-    if (!range() || !next) recorded = Date.now();
+    // Only a reopened investigation pins knowledge across changes of window.
+    if (!next) sharedCutoff = false;
+    if (!sharedCutoff) recorded = Date.now();
     batch(() => {
       clear();
       pointAt(undefined);
