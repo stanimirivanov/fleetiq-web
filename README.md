@@ -12,6 +12,11 @@ Start with the [product vision](docs/product/vision.md), the [traction incident]
 
 ## Engineering
 
+[M08 remains on hold for installed qualification](docs/architecture/m08.md).
+Use `pnpm matrix` for the release browser matrix and `pnpm capacity` for
+a short connected exercise. The [qualification guide](docs/architecture/qualification.md)
+covers the 24-hour mode and the separate deployment handoff.
+
 - [System context](docs/architecture/system-context.md)
 - [Isolated HTTPS qualification and deployment handoff](docs/architecture/qualification.md)
 - [Repository ownership and handoff](docs/architecture/repository-boundaries.md)
@@ -27,7 +32,7 @@ Use Node 24, Corepack and the pinned pnpm. Run `pnpm install --frozen-lockfile` 
 
 For a full local check install Chromium via `pnpm exec playwright install --with-deps chromium --only-shell` and run `pnpm verify`. This runs documentation, lint, type, unit, both comparison journeys, both production builds and their browser checks. Run `pnpm measure` separately to repeat the [technology decision](docs/architecture/decisions/0002-framework.md).
 
-With a [connected platform](docs/architecture/browser-contract.md), an anonymous session offers sign-in. A standalone preview requires a platform to complete authentication. Use Tab and Enter to change theme and reload to verify the preference. The browser suite exercises all five target sizes. Use the evaluation previews for synthetic traction data. Production routing and rollout remain with deployment.
+With a [connected platform](docs/architecture/browser-contract.md), an anonymous session offers sign-in. A standalone preview requires a platform to complete authentication. Use Tab and Enter to change theme and reload to verify the preference. The release matrix exercises all five target sizes. Use the evaluation previews for synthetic traction data. Production routing and rollout remain with deployment.
 
 ## Open a saved dashboard
 
