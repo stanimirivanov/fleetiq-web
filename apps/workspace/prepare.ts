@@ -8,6 +8,7 @@ export type Selection = {
   cells: Cell[];
   notices: string[];
   point?: Point;
+  positionMessages?: Map<string, string>;
   interrupted?: boolean;
   status?: 'Incompatible' | 'Unverified';
 };
@@ -32,9 +33,13 @@ export async function prepare(
   if (!report || signal.aborted) return;
   const cells: Cell[] = [];
   const notices = report.note ? [report.note] : [];
+  const positionMessages = new Map<string, string>();
   for (const slot of report.positions) {
     const role = slot.role.id;
-    if (slot.message) notices.push(role + ' · ' + slot.message);
+    if (slot.message) {
+      positionMessages.set(role, slot.message);
+      notices.push(role + ' · ' + slot.message);
+    }
     for (const { panel, message, expected } of slot.panels) {
       if (message) notices.push(role + ' · ' + panel.label + ' · ' + message);
       if (report.status === 'Compatible' && slot.asset && expected)
@@ -59,8 +64,9 @@ export async function prepare(
       cells,
       notices,
       point,
+      positionMessages,
       status: report.status,
       interrupted: !!report.interrupted,
     };
-  return { cells, notices, point };
+  return { cells, notices, point, positionMessages };
 }

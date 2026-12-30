@@ -6,6 +6,7 @@ import { type Investigation, matchesPanel, panelRef } from './investigation.ts';
 import { createMonitor, type Range } from './monitor-state.ts';
 import { Provenance } from './provenance.tsx';
 import { Reading } from './reading.tsx';
+import { createDrilldown, Schematic } from './schematic.tsx';
 import { Share } from './share.tsx';
 import type { Catalogue, View } from './traction-contract.ts';
 import { type Definition, instant } from './traction-contract.ts';
@@ -326,6 +327,7 @@ export function CoordinatedView(props: {
     () => root.clientWidth,
     props.initial,
   );
+  const drill = createDrilldown(m, props.definition);
   return (
     <section ref={root} aria-label="Telemetry monitor">
       <Controls monitor={m} close={props.close} />
@@ -384,8 +386,11 @@ export function CoordinatedView(props: {
         )}
       </Show>
       <For each={m.selection()?.notices}>{(note) => <p>{note}</p>}</For>
+      <Show when={drill.roles && m.selection()}>
+        <Schematic monitor={m} drill={drill} />
+      </Show>
       <div class="instruments coordinated">
-        <Index each={m.selection()?.cells}>
+        <Index each={drill.cells()}>
           {(cell) => (
             <Show when={key(cell())} keyed>
               {(_identity) => (
