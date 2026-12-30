@@ -1,8 +1,19 @@
 /** @jsxImportSource solid-js */
-import { For, Show } from 'solid-js';
+
+import { createSignal, For, Show } from 'solid-js';
 import { createCatalogue } from './catalogue.ts';
+import type { Asset } from './contract.ts';
+import { Traction } from './traction.tsx';
 export function Catalogue(props: { end: number; expire: () => void }) {
   const c = createCatalogue(props.expire);
+  const [picked, pick] = createSignal<Asset>();
+  const canOpen = () => c.selected()?.actions.includes('dashboards.read');
+  const current = () => {
+    const asset = picked();
+    return asset && canOpen() && c.list()?.assets.includes(asset)
+      ? asset
+      : undefined;
+  };
   const allowed = () => c.selected()?.actions.includes('metadata.read');
   return (
     <section class="catalogue">
@@ -76,74 +87,116 @@ export function Catalogue(props: { end: number; expire: () => void }) {
       </div>
       <div class="box">
         <Show
-          when={c.selected()}
-          fallback={<p>Choose an assigned tenant to browse its equipment.</p>}
-        >
-          <div class="row">
-            <h2>{c.selected()?.tenant_id}</h2>
-            <Show
-              when={allowed()}
-              fallback={<p>Equipment access unavailable</p>}
-            >
-              <button type="button" onClick={c.refreshAssets}>
-                Refresh equipment
-              </button>
-            </Show>
-          </div>
-        </Show>
-        <Show when={c.message()}>
-          <p role="status">{c.message()}</p>
-        </Show>
-        <Show when={c.list()?.assets.length}>
-          <table>
-            <caption>Registered equipment</caption>
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Asset ID</th>
-                <th scope="col">Type</th>
-                <th scope="col">Version</th>
-              </tr>
-            </thead>
-            <tbody>
-              <For each={c.list()?.assets}>
-                {(asset) => (
-                  <tr>
-                    <th scope="row">{asset.name}</th>
-                    <td>{asset.id}</td>
-                    <td>{asset.asset_type.id}</td>
-                    <td>{asset.asset_type.version}</td>
-                  </tr>
-                )}
-              </For>
-            </tbody>
-          </table>
-        </Show>
-        <Show
-          when={
-            c.list() && (c.position().assets.length || c.list()?.next_after)
+          when={current()}
+          keyed
+          fallback={
+            <>
+              <Show
+                when={c.selected()}
+                fallback={
+                  <p>Choose an assigned tenant to browse its equipment.</p>
+                }
+              >
+                <div class="row">
+                  <h2>{c.selected()?.tenant_id}</h2>
+                  <Show
+                    when={allowed()}
+                    fallback={<p>Equipment access unavailable</p>}
+                  >
+                    <button type="button" onClick={c.refreshAssets}>
+                      Refresh equipment
+                    </button>
+                  </Show>
+                </div>
+              </Show>
+              <Show when={c.message()}>
+                <p role="status">{c.message()}</p>
+              </Show>
+              <Show when={c.list()?.assets.length}>
+                <table>
+                  <caption>Registered equipment</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Name</th>
+                      <th scope="col">Asset ID</th>
+                      <th scope="col">Type</th>
+                      <th scope="col">Version</th>
+                      <Show when={canOpen()}>
+                        <th scope="col">Dashboard</th>
+                      </Show>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <For each={c.list()?.assets}>
+                      {(asset) => (
+                        <tr>
+                          <th scope="row">{asset.name}</th>
+                          <td>{asset.id}</td>
+                          <td>{asset.asset_type.id}</td>
+                          <td>{asset.asset_type.version}</td>
+                          <Show when={canOpen()}>
+                            <td>
+                              <button
+                                class="traction-link"
+                                type="button"
+                                aria-label={`Open traction for ${asset.name}`}
+                                onClick={() => pick(asset)}
+                              >
+                                Traction →
+                              </button>
+                            </td>
+                          </Show>
+                        </tr>
+                      )}
+                    </For>
+                  </tbody>
+                </table>
+              </Show>
+              <Show
+                when={
+                  c.list() &&
+                  (c.position().assets.length || c.list()?.next_after)
+                }
+              >
+                <nav class="row" aria-label="Equipment pages">
+                  <Show when={c.position().assets.length}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        c.assetPage(c.position().assets.slice(0, -1))
+                      }
+                    >
+                      Previous assets
+                    </button>
+                  </Show>
+                  <Show when={c.list()?.next_after}>
+                    {(after) => (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          c.assetPage([...c.position().assets, after()])
+                        }
+                      >
+                        Next assets
+                      </button>
+                    )}
+                  </Show>
+                </nav>
+              </Show>
+            </>
           }
         >
-          <nav class="row" aria-label="Equipment pages">
-            <Show when={c.position().assets.length}>
-              <button
-                type="button"
-                onClick={() => c.assetPage(c.position().assets.slice(0, -1))}
-              >
-                Previous assets
-              </button>
-            </Show>
-            <Show when={c.list()?.next_after}>
-              {(after) => (
-                <button
-                  type="button"
-                  onClick={() => c.assetPage([...c.position().assets, after()])}
-                >
-                  Next assets
-                </button>
-              )}
-            </Show>
-          </nav>
+          {(asset) => (
+            <Traction
+              asset={asset}
+              read={c.read}
+              denied={c.denied}
+              telemetry={
+                c.selected()?.actions.includes('telemetry.read') ?? false
+              }
+              close={() => pick(undefined)}
+            />
+          )}
         </Show>
       </div>
     </section>

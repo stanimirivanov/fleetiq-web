@@ -28,3 +28,7 @@ Use Node 24, Corepack and the pinned pnpm. Run `pnpm install --frozen-lockfile` 
 For a full local check install Chromium via `pnpm exec playwright install --with-deps chromium --only-shell` and run `pnpm verify`. This runs documentation, lint, type, unit, both comparison journeys, the production build and workspace browser checks. Run `pnpm measure` separately to repeat the [technology decision](docs/architecture/decisions/0002-framework.md).
 
 With a [connected platform](docs/architecture/browser-contract.md), an anonymous session offers sign-in. A standalone preview requires a platform to complete authentication. Use Tab and Enter to change theme and reload to verify the preference. The browser suite exercises all five target sizes. Use the evaluation previews for synthetic traction data. Production routing and rollout remain with deployment.
+
+## Open a saved dashboard
+
+Follow the [traction setup and access requirements](docs/architecture/browser-contract.md#saved-traction-dashboard). Sign in, choose the tenant and open **Traction** beside an asset. The dashboard displays the latest saved revision and the platform’s current property snapshots. Use **Refresh dashboard** to update both.

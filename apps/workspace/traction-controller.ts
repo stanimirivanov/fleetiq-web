@@ -1,0 +1,93 @@
+import { createSignal, onCleanup, onMount } from 'solid-js';
+import type { Asset } from './contract.ts';
+import {
+  type Dashboard,
+  isDashboard,
+  type Panel,
+  segment,
+  snapshot,
+} from './traction-contract.ts';
+
+type Reader = (
+  path: string,
+  signal: AbortSignal,
+) => Promise<{ code: number; value: unknown } | undefined>;
+export type Data = NonNullable<ReturnType<typeof snapshot>>;
+export type Scope = {
+  asset: Asset;
+  telemetry: boolean;
+  read: Reader;
+  denied: () => void;
+};
+type Result = Data | string;
+const key = (panel: Panel) =>
+  JSON.stringify([panel.property_id, panel.version]);
+export function createTraction(scope: Scope) {
+  const [document, setDocument] = createSignal<Dashboard>();
+  const [message, setMessage] = createSignal('Loading dashboard…');
+  const [results, setResults] = createSignal(new Map<string, Result>());
+  let controller: AbortController | undefined;
+  function clear() {
+    controller?.abort();
+    setDocument(undefined);
+    setResults(new Map());
+  }
+  async function refresh() {
+    clear();
+    controller = new AbortController();
+    const signal = controller.signal;
+    setMessage('Loading dashboard…');
+    const asset = scope.asset;
+    if (!segment(asset.tenant_id) || !segment(asset.id))
+      return setMessage('Unsupported equipment identifier');
+    const root = `tenants/${encodeURIComponent(asset.tenant_id)}`;
+    const response = await scope.read(root + '/dashboards/traction', signal);
+    if (!response || signal.aborted) return;
+    if (response.code === 403) return scope.denied();
+    if (response.code === 404) return setMessage('No saved traction dashboard');
+    if (response.code !== 200) return setMessage('Dashboard unavailable');
+    if (!isDashboard(response.value))
+      return setMessage('Incompatible dashboard response');
+    const doc = response.value;
+    setDocument(doc);
+    if (!scope.telemetry) {
+      setMessage('Telemetry access required');
+      return;
+    }
+    setMessage('');
+    const work = [
+      ...new Map(doc.definition.panels.map((p) => [key(p), p])).values(),
+    ];
+    async function worker() {
+      while (!signal.aborted) {
+        const panel = work.shift();
+        if (!panel) return;
+        const path = `${root}/assets/${encodeURIComponent(asset.id)}/properties/${encodeURIComponent(panel.property_id)}/versions/${panel.version}/current`;
+        const result = await scope.read(path, signal);
+        if (!result || signal.aborted) return;
+        if (result.code === 403) {
+          clear();
+          scope.denied();
+          return;
+        }
+        let reading: Result = 'Reading unavailable';
+        if (result.code === 404) reading = 'Property unavailable';
+        if (result.code === 200)
+          reading =
+            snapshot(result.value, asset, panel) ?? 'Incompatible reading';
+        setResults((values) => new Map(values).set(key(panel), reading));
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(4, work.length) }, worker));
+  }
+  onMount(() => {
+    void refresh();
+  });
+  onCleanup(() => controller?.abort());
+  return {
+    document,
+    message,
+    refresh,
+    result: (p: Panel) => results().get(key(p)) ?? 'Loading reading…',
+  };
+}
