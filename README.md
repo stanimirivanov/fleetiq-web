@@ -12,6 +12,11 @@ Start with the [product vision](docs/product/vision.md), the [traction incident]
 
 ## Engineering
 
+[M09 layout and schematic qualification](docs/architecture/qualification.md#m09-layout-and-schematic-qualification)
+covers customer overrides, per-user widths, reconciliation and motor navigation.
+See [equipment layouts](docs/architecture/browser-contract.md#equipment-layouts)
+for the grants and upgrade workflow.
+
 [M08 remains on hold for installed qualification](docs/architecture/m08.md).
 Use `pnpm matrix` for the release browser matrix and `pnpm capacity` for
 a short connected exercise. The [qualification guide](docs/architecture/qualification.md)

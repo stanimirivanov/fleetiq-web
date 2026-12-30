@@ -126,6 +126,7 @@ export async function exercise(browser, origin, project, mode) {
       signIn: (actor) => signIn(browser, origin, actor),
       post: (path, body) => post(admin, path, body),
       grant: (id, action, actor) => grant(admin, id, 'grant', action, actor),
+      revoke: (id, action, actor) => grant(admin, id, 'revoke', action, actor),
       project,
     });
   }
