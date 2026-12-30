@@ -50,3 +50,7 @@ Choose a tenant, follow **Open Studio** and select the tenant again. Choose **De
 For a reusable layout, choose **Use motor template** on an empty draft or **Repeat over components** on an existing layout. [Configure the position types and signal requirements](docs/architecture/browser-contract.md#studio-equipment-authoring). Preview the synthetic targets before checking selected equipment. Use **Check another time** to inspect installations at a specific UTC instant and recorded cutoff. Run `pnpm qualify` as described in the [connected qualification guide](docs/architecture/qualification.md#m04-equipment-template-evidence).
 
 The traction draft is shared across the tenant. Choose a different preview asset by returning to equipment. Save before switching tenants, refreshing tenant grants or signing out. Unsaved changes exist only in the open editor.
+
+## Export a Grafana layout
+
+On a published equipment revision, open **Review and publish** in Studio. With distribution access, choose **Preview Grafana layout**, review the omissions and choose **Download Grafana JSON**. The layout carries no readings or data connection. Use FleetIQ for operational monitoring. See the [supported panel types](docs/architecture/browser-contract.md#one-way-grafana-layout-export) and [isolated import test](docs/architecture/qualification.md#m10-offline-grafana-qualification).

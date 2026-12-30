@@ -6,8 +6,9 @@ export const random = () => randomBytes(32).toString('hex');
 export const authority = 'qualification-oidc';
 export const client = 'web-fixture';
 const subjects = ['installer', 'viewer', 'reviewer', 'customer'];
+// The code exchange has a resolved account and no browser session.
 const lifetime = (ctx) =>
-  ctx.oidc.session?.accountId === 'installer' ? 300 : 18;
+  ctx.oidc.account?.accountId === 'installer' ? 300 : 18;
 
 // The fixture lives only for the test. Each account gets a fresh browser context.
 export function issuer(url, origin, secret, capacity = false) {

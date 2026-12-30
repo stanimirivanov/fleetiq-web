@@ -17,6 +17,77 @@ docker pull postgres@sha256:1a0c23d53c1ad77468c8653fa6eed4f4105cfbef9e6f027bc1df
 
 The runner supplies a fresh database URL and generated settings directly to child processes. It needs no user account, existing identity provider or customer data. It reports stages and counts. Keep credentials, authorization URLs, cookies, browser traces and database contents out of results.
 
+## M10 offline Grafana qualification
+
+[Web #77](https://github.com/stanimirivanov/fleetiq-web/issues/77) exercises the
+[Studio build at afac9ae](https://github.com/stanimirivanov/fleetiq-web/tree/afac9aeabd7dbf08c5e86130c47c9dc7fa97e5f1/apps)
+with [Platform c031f37](https://github.com/stanimirivanov/fleetiq-platform/commit/c031f3745d9d40e337ff213f26289d1757c670ec)
+and its matching contract. The local run used Node 24.22.3, pnpm 12.16.1,
+Playwright 1.65.1 and Chromium 159.0.8154.6. The test binary had SHA-256
+`ef80619f6d1ee1117c2012f6daeaa8b16ad52c29f6f0fd3198572f82513e3bf3`.
+The digest identifies this build only.
+
+### Repeat the import
+
+Follow the setup above. The distribution journey in `pnpm qualify` now
+checks two additional Studio downloads without starting Grafana. To also
+check the files inside Grafana, preload both pinned images and run the
+following from the Web repository root with `FLEETIQ_TEST_SERVER` set.
+
+```sh
+docker pull grafana/grafana@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+docker pull mcr.microsoft.com/playwright:v1.64.1-noble@sha256:47b510dd9230bf0b9bfc9b20102241e577ea7a99334ab4c3ca19f19770e9b8ea
+pnpm qualify:grafana
+```
+
+The [runner](../../tools/qualification/grafana.mjs) repeats the HTTPS
+distribution journey. It sends exactly the two downloaded JSON strings to a
+separate [browser driver](../../tools/qualification/grafana-browser.mjs) on
+stdin. Grafana listens on loopback in an isolated network namespace with no
+published ports. The driver shares only that network and uses the local
+locked Playwright modules, matching Linux headless shell and test script
+mounted read-only. The driver image supplies system libraries. It has no
+FleetIQ browser session. Grafana uses a fresh password and memory-backed
+storage. Check for the Grafana and database cleanup lines. After an interrupted
+run inspect the matching `web-grafana-<random>` pair before removing leftovers.
+
+### Observed results and limits
+
+- A distributor downloaded the two published releases through Studio. Each
+  retained the public publisher, revision and source SHA-256. The fixture
+  checked six positions in order, two panels per row, field versions, optional
+  flags, labels and units. Revision 1 had 12 stats. Revision 2 had six gauges
+  with range 0–100 and bands at 70 and 90, plus six voltage trends. Instructions
+  stayed in FleetIQ. See the [mapping and exclusions](browser-contract.md#one-way-grafana-layout-export).
+- Grafana OSS 13.4.1 accepted both Classic dashboards through
+  `POST /api/dashboards/db`. Readback preserved panel types, settings, grid
+  and hidden targets. Chromium displayed every title and the disconnected
+  notice. It showed no numeric readings and sent zero data-source query or
+  proxy requests. A separate control with empty target lists displayed
+  12 random values on revision 1. Checking network traffic alone missed them.
+  Each imported dashboard was deleted and a subsequent GET returned 404.
+- Revoking distribution while a preview remained open returned 403 on
+  download, cleared the preview and produced no file. Native approval, upload,
+  customer and personal changes, assignment rollback and reopening the earlier
+  investigation still worked. Revocation cannot recall files already shared.
+
+### Rollout and outstanding work
+
+Roll out the [additive Platform operation](https://github.com/stanimirivanov/fleetiq-platform/pull/843)
+before [Studio](https://github.com/stanimirivanov/fleetiq-web/pull/78).
+Roll back Studio first and remove imported copies independently. No data
+migration, runtime Grafana dependency or live connection is required.
+
+Keep [M08 installed qualification](https://github.com/stanimirivanov/fleetiq-web/milestone/9)
+and [M10](https://github.com/stanimirivanov/fleetiq-web/milestone/11) open.
+Manufacturer-only analysis requires the [identity decision](https://github.com/stanimirivanov/fleetiq-deploy/issues/240),
+then Platform's [delegation](https://github.com/stanimirivanov/fleetiq-platform/issues/812)
+and [private reader](https://github.com/stanimirivanov/fleetiq-platform/issues/813).
+Deployment owns the [signed connector](https://github.com/stanimirivanov/fleetiq-deploy/issues/241)
+and [installed verification](https://github.com/stanimirivanov/fleetiq-deploy/issues/242).
+Live result parity, separation across tenants, delegated revocation and
+connector rollback remain unverified. Customer embedding remains disabled.
+
 ## M09 layout and schematic qualification
 
 [Web #71](https://github.com/stanimirivanov/fleetiq-web/issues/71) extends

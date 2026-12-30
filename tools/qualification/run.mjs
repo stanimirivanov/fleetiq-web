@@ -22,6 +22,7 @@ if (!process.env.FLEETIQ_TEST_SERVER)
   throw Error(
     'Set FLEETIQ_TEST_SERVER to the local server executable. See docs/architecture/qualification.md.',
   );
+const grafana = process.argv.includes('--grafana');
 const capacity =
   process.argv.includes('--capacity') || process.argv.includes('--soak');
 const binary = realpathSync(process.env.FLEETIQ_TEST_SERVER);
@@ -124,7 +125,7 @@ try {
     createHash('sha256').update(readFileSync(binary)).digest('hex'),
   );
   stage = 'journey';
-  await exercise(
+  const layouts = await exercise(
     browser,
     origin,
     (fixture = 'traction') => {
@@ -170,7 +171,7 @@ try {
       ? process.argv.includes('--soak')
         ? 'soak'
         : 'capacity'
-      : process.argv.includes('--distribution')
+      : grafana || process.argv.includes('--distribution')
         ? 'distribution'
         : process.argv.includes('--equipment')
           ? 'equipment'
@@ -178,6 +179,11 @@ try {
             ? 'studio'
             : 'viewer',
   );
+  if (grafana) {
+    stage = 'isolated Grafana import';
+    const { qualifyGrafana } = await import('./grafana.mjs');
+    qualifyGrafana(layouts);
+  }
   console.log('Qualification passed');
 } catch (error) {
   console.error(
