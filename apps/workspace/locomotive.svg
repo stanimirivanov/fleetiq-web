@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 360" fill="none">
+ <title>Electric locomotive</title>
+ <defs>
+  <linearGradient id="body" x2="0.2" y2="1"><stop stop-color="#f8fcff"/><stop offset="1" stop-color="#a7bfd0"/></linearGradient>
+  <linearGradient id="glass" x2="1" y2=".6"><stop stop-color="#44758c"/><stop offset=".7" stop-color="#102f46"/><stop offset="1" stop-color="#235269"/></linearGradient>
+  <pattern id="vents" width="7" height="4" patternUnits="userSpaceOnUse"><path d="M1 0v4" stroke="#7193a6" stroke-width="2"/></pattern>
+  <g id="wheel" stroke="#132b42"><circle r="23" fill="#192e42"/><circle r="17" fill="#526f84" stroke-width="3"/><circle r="6" fill="#9ab3bf"/></g>
+  <g id="bogie"><use href="#wheel"/><use href="#wheel" x="60"/><use href="#wheel" x="120"/>
+  <path d="M-21 -23h161v15h-17l-15 13H72L63 -5 48 5H13L1 -6h-22z" fill="#2b485e" stroke="#152f47" stroke-width="3"/></g>
+ </defs>
+ <circle cx="337" cy="158" r="127" fill="#31c5b2" opacity=".16"/>
+ <g stroke="#61859b" opacity=".56"><path d="M0 271h580M24 283h518M95 291h445M0 76h580M59 66h521"/><path d="M479 65v198m5-198v198M443 85h75M446 85l34 29M443 85l36-14" stroke-width="2"/></g>
+ <ellipse cx="288" cy="272" rx="240" ry="6" fill="#163048" opacity=".25"/>
+ <use href="#bogie" x="147" y="248"/><use href="#bogie" x="337" y="248"/>
+ <path d="M113 218h391v21h-13l-9-9H138l-8 22H76l-9-12z" fill="#1e4058"/>
+ <path d="M248 120l75-32-66-12h43m-60 0h39" stroke="#48647b" stroke-width="5" stroke-linejoin="round"/>
+ <path d="M172 124l13-16h43l4 4h111l11-6h58l12 15z" fill="#42657a"/>
+ <path d="M67 189l45-60q8-11 34-11h308q11 0 16 10l32 60v36H65z" fill="url(#body)" stroke="#66869e" stroke-width="2"/>
+ <path d="M63 195l46-63h63v48l-44 15zM447 131h22l31 57h-53z" fill="url(#glass)"/>
+ <path d="M121 126l-40 69m61-67-18 65" stroke="#c3dade" stroke-width="6"/>
+ <path d="M65 199h94l85-30h249l10 21H290l-81 29H65z" fill="#008c83"/>
+ <path d="M65 212h123l90-30h159" stroke="#5fe0c6" stroke-width="4"/>
+ <path d="M65 221h438v8H65z" fill="#2d536a"/>
+ <rect x="187" y="128" width="37" height="90" rx="3" stroke="#648497" stroke-width="2"/>
+ <rect x="193" y="134" width="25" height="37" rx="2" fill="url(#glass)"/>
+ <rect x="245" y="132" width="181" height="28" fill="url(#vents)"/>
+ <path d="M56 228h40v9H56z" fill="#132f46"/>
+ <path d="M69 202h17m37-78h24" stroke="#fff4b1" stroke-width="6" stroke-linecap="round"/>
+ <path d="M201 249h104M83 250l-13 12h51l9-12" stroke="#47687b" stroke-width="6"/>
+</svg>
