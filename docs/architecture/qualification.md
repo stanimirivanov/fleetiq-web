@@ -17,6 +17,66 @@ docker pull postgres@sha256:1a0c23d53c1ad77468c8653fa6eed4f4105cfbef9e6f027bc1df
 
 The runner supplies a fresh database URL and generated settings directly to child processes. It needs no user account, existing identity provider or customer data. It reports stages and counts. Keep credentials, authorization URLs, cookies, browser traces and database contents out of results.
 
+## M09 layout and schematic qualification
+
+[Web #71](https://github.com/stanimirivanov/fleetiq-web/issues/71) extends
+the equipment and distribution journeys. Rebuild and run `pnpm qualify`
+as above. To isolate one journey, use `node tools/qualification/run.mjs --equipment` or `node tools/qualification/run.mjs --distribution`.
+
+| Component | Source used for the exercise |
+| --- | --- |
+| Platform server and migration 0083 | [3add436](https://github.com/stanimirivanov/fleetiq-platform/commit/3add4368e06e542b9543d5a7c6af43ff5d14b676) |
+| Workspace layers | [3a828f1](https://github.com/stanimirivanov/fleetiq-web/commit/3a828f19d2afe2a33ecae3f4f27e3055646b28ae) |
+| Studio preview and Workspace reconciliation | [efedc61](https://github.com/stanimirivanov/fleetiq-web/commit/efedc610979d0d6445837578b8d0000b96d8d478) |
+| Web build including the traction schematic | [1db965f](https://github.com/stanimirivanov/fleetiq-web/commit/1db965f551f64124beb51c10958ba1eda941c4d0) |
+
+The local debug server came from the identical tree of Platform PR 841.
+Its SHA-256 was `afb8683ebe3ea4a16a80dbeab7c00dd5f1febd76e27f09bd665d82297ba389d0`.
+The HTTP contract matched `777d1f4d4b94c7dd89b2fac54bb03fadd5758e48f834455aa6c0172d81eba0c5`.
+
+### Observed results
+
+All four `pnpm qualify` journeys passed with Chromium 159.0.8154.6.
+Each run removed its temporary database and browser trust. The two
+extended journeys verified the following behavior.
+
+1. In north, open LOC-417 and pause at the half-open UTC window
+   [500,1101) in epoch milliseconds. Motor 1 shows the same good, fresh
+   87 degC reading as the panel. Keyboard inspection opens the two panels
+   for M-417-1. Returning restores 12 panels, the time bound and focus.
+   A connection failure removes the schematic until recovery.
+2. In south, assignment authority alone cannot access the personal layer.
+   Save a customer winding label and wide voltage panel. Grant
+   `dashboards.personalize` separately to two actors. The viewer can
+   override both widths. The customer's personal layer remains empty.
+3. Preview revision 2 with a competing manufacturer label. The shared
+   width survives. The customer administrator must choose a label before
+   saving the shared layer. Reset it and restore revision 1 as revision 4. Both
+   original assignment manifests and digests still match the exports.
+4. Reset and restore the viewer's personal revision 1 as revision 3.
+   Share the paused investigation, then roll back the assignment to
+   release 1. The link still displays the original release 2 without
+   either user's edits. Revoke personalization during editing. The next
+   save clears the layout, a private read returns 403 and refreshing
+   equipment restores shared access alone.
+
+### Rollout and recovery
+
+Platform owns the [migration and API](https://github.com/stanimirivanov/fleetiq-platform/blob/3add4368e06e542b9543d5a7c6af43ff5d14b676/docs/operations/saved-dashboards.md#assigned-layouts).
+Allow a maintenance window for exclusive locks and scans of grants and audit
+history. Apply 0083, upgrade servers, then deploy the compatible Web pair.
+Upgrade all strict action readers before adding personalization grants.
+To recover, disable new writes and grants and retain compatible readers
+and revision history. Older action decoders need a forward fix once the
+new action has entered history. See [layout recovery](browser-contract.md#upgrades-and-recovery)
+for edits and assignment rollback.
+
+The drawing supports the documented [traction roles](browser-contract.md#traction-diagram).
+This exercise uses synthetic accounts and a local HTTPS installation.
+[The M08 installed hold](m08.md) remains in force. Deployment owns a new
+candidate, browser and capacity checks, the 24-hour run and installed
+rollback evidence before release consideration.
+
 ## M07 offline package transfer
 
 [Issue 53](https://github.com/stanimirivanov/fleetiq-web/issues/53) exercises

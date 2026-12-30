@@ -54,6 +54,24 @@ async function history(page, project, access) {
   expect(fixed.payload.series[0].samples).toBe(1);
   await expect(number).toHaveText('87');
   await expect(motor).toContainText('900 ms');
+  const diagram = view.getByRole('region', { name: 'Traction diagram' });
+  const first = diagram.getByRole('button', { name: /motor\.1 · M-417-1/ });
+  await expect(first).toContainText('87 degC');
+  await expect(first).toContainText('good · fresh');
+  const end = view.getByLabel('Until (UTC, exclusive)');
+  const cutoff = await end.inputValue();
+  await first.focus();
+  await page.keyboard.press('Enter');
+  await expect(view.getByRole('article')).toHaveCount(2);
+  await expect(view.getByRole('article').last()).toContainText('M-417-1');
+  await button(view, 'Back to diagram').click();
+  await expect(first).toBeFocused();
+  await expect(view.getByRole('article')).toHaveCount(12);
+  await expect(end).toHaveValue(cutoff);
+  await expect(number).toHaveText('87');
+  console.log(
+    'Verified motor navigation and return at the original historical cutoff.',
+  );
   project('delayed');
   await expect(motor).toContainText('Exact evidence · 1 of 1');
   const zoom = await read(page, () => button(view, 'Zoom in').click());
@@ -90,6 +108,7 @@ async function history(page, project, access) {
   await button(view, 'Refresh readings').click();
   await expect(view.getByText(/Connection interrupted/)).toBeVisible();
   await expect(view.locator('.measurement')).toHaveCount(0);
+  await expect(diagram).toHaveCount(0);
   await expect(number).toHaveText('92', { timeout: 7500 });
   await expect(view.getByText('Paused', { exact: true })).toBeVisible();
   await read(page, () => button(view, 'Resume live').click());

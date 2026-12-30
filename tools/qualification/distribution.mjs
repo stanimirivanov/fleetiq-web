@@ -175,6 +175,14 @@ async function install(ctx, release, revision) {
   ).toBeVisible();
   await before.context().close();
   await button(customer, 'Preview rail · Revision ' + revision).click();
+  if (revision === 2) {
+    await expect(
+      customer.getByText(/1 shared edits carry forward. 1 need review/),
+    ).toBeVisible();
+    await expect(
+      customer.getByText(/South winding → Manufacturer winding/),
+    ).toBeVisible();
+  }
   await button(customer, 'Activate on LOC-417').click();
   await expect(
     customer.getByText(
@@ -208,6 +216,159 @@ async function checkBoundary(page, tenant, action) {
   );
   return response;
 }
+const asset_id = 'LOC-417';
+const layout = (layer, revision = 0) => ({
+  action: 'layout',
+  asset_id,
+  layer,
+  revision,
+});
+const articles = (page) => page.getByRole('article');
+const sharedName = 'South winding';
+const headings = (page, name) =>
+  page.getByRole('heading', { name, exact: true });
+const settings = (page, name) =>
+  page.getByText(name + ' layout', { exact: true });
+
+async function verifyOriginal(page, release, generation) {
+  const r = await checkBoundary(page, 'south', {
+    action: 'resolve',
+    asset_id,
+    generation,
+  });
+  expect(r.status).toBe(200);
+  expect(r.selection).toEqual({
+    generation,
+    digest: release.digest,
+    manifest: JSON.parse(release.buffer.toString('utf8')),
+  });
+}
+async function customize(ctx, first) {
+  const page = await workspace(ctx, 'south', 'customer');
+  await settings(page, 'Customer').click();
+  await expect(settings(page, 'My')).toHaveCount(0);
+  expect((await checkBoundary(page, 'south', layout('personal'))).status).toBe(
+    403,
+  );
+  await page.getByLabel('Customer label 1').fill(sharedName);
+  await page.getByLabel('Customer width 2').selectOption('wide');
+  await button(page, 'Save customer layout').click();
+  await expect(page.getByText('Customer revision 1')).toBeVisible();
+  await expect(headings(page, sharedName)).toHaveCount(6);
+  await verifyOriginal(page, first, 1);
+  await page.context().close();
+
+  for (const actor of ['viewer', 'customer'])
+    await ctx.grant('south', 'dashboards.personalize', actor);
+  const viewer = await workspace(ctx, 'south', 'viewer');
+  await expect(headings(viewer, sharedName)).toHaveCount(6);
+  await expect(settings(viewer, 'Customer')).toHaveCount(0);
+  await expect(articles(viewer).nth(1)).toHaveClass(/wide/);
+  await settings(viewer, 'My').click();
+  await viewer.getByLabel('My width 1').selectOption('wide');
+  await viewer.getByLabel('My width 2').selectOption('standard');
+  await button(viewer, 'Save my layout').click();
+  await expect(viewer.getByText('Personal revision 1')).toBeVisible();
+  await expect(articles(viewer).first()).toHaveClass(/wide/);
+  await expect(articles(viewer).nth(1)).not.toHaveClass(/wide/);
+  await viewer.context().close();
+  console.log(
+    'Saved the customer layout and separate viewer widths over release 1.',
+  );
+}
+
+async function resolveUpgrade(ctx, first, second) {
+  const page = await workspace(ctx, 'south', 'customer');
+  await expect(page.getByText('Personal revision 0')).toBeVisible();
+  await expect(headings(page, 'Manufacturer winding')).toHaveCount(6);
+  await expect(articles(page).first()).not.toHaveClass(/wide/);
+  await expect(articles(page).nth(1)).toHaveClass(/wide/);
+  await settings(page, 'Customer').click();
+  const save = button(page, 'Save customer layout');
+  await expect(save).toBeDisabled();
+  await button(page, 'Keep ' + sharedName).click();
+  await save.click();
+  await expect(page.getByText('Customer revision 2')).toBeVisible();
+  await expect(headings(page, sharedName)).toHaveCount(6);
+  await settings(page, 'Customer').click();
+  await button(page, 'Reset customer layout').click();
+  await expect(page.getByText('Customer revision 3')).toBeVisible();
+  await expect(headings(page, 'Manufacturer winding')).toHaveCount(6);
+  await settings(page, 'Customer').click();
+  await page.getByLabel('Earlier customer revision').fill('1');
+  await button(page, 'Preview revision').click();
+  await button(page, 'Keep ' + sharedName).click();
+  await save.click();
+  await expect(page.getByText('Customer revision 4')).toBeVisible();
+  await expect(headings(page, sharedName)).toHaveCount(6);
+  await expect(articles(page).nth(1)).toHaveClass(/wide/);
+  const old = await checkBoundary(page, 'south', layout('customer', 1));
+  expect(old.selection).toMatchObject({
+    revision: 1,
+    generation: 1,
+    digest: first.digest,
+  });
+  const restored = await checkBoundary(page, 'south', layout('customer'));
+  expect(restored.selection).toMatchObject({
+    revision: 4,
+    generation: 2,
+    digest: second.digest,
+  });
+  // Keeping a conflict appends the chosen field after the independent edits.
+  expect(restored.selection.edits).toHaveLength(old.selection.edits.length);
+  expect(restored.selection.edits).toEqual(
+    expect.arrayContaining(old.selection.edits),
+  );
+  await verifyOriginal(page, first, 1);
+  await verifyOriginal(page, second, 2);
+  await page.context().close();
+  console.log(
+    'Confirmed isolated widths, kept a conflicting label and restored revision 1 as 4. Both original packages matched.',
+  );
+}
+async function restorePersonal(page) {
+  await expect(page.getByText('Personal revision 1')).toBeVisible();
+  await expect(headings(page, sharedName)).toHaveCount(6);
+  await expect(articles(page).first()).toHaveClass(/wide/);
+  await expect(articles(page).nth(1)).not.toHaveClass(/wide/);
+  await settings(page, 'My').click();
+  await button(page, 'Reset my layout').click();
+  await expect(page.getByText('Personal revision 2')).toBeVisible();
+  await expect(articles(page).nth(1)).toHaveClass(/wide/);
+  await settings(page, 'My').click();
+  await button(page, 'Preview revision').click();
+  await expect(
+    page.getByText('Restoring revision 1 as a new revision.'),
+  ).toBeVisible();
+  await button(page, 'Save my layout').click();
+  await expect(page.getByText('Personal revision 3')).toBeVisible();
+  await expect(articles(page).first()).toHaveClass(/wide/);
+  await expect(articles(page).nth(1)).not.toHaveClass(/wide/);
+  console.log('Restored private widths without changing the shared revision.');
+}
+async function revokePersonal(ctx) {
+  const viewer = await workspace(ctx, 'south', 'viewer');
+  await expect(viewer.getByText('Personal revision 3')).toBeVisible();
+  await settings(viewer, 'My').click();
+  await ctx.revoke('south', 'dashboards.personalize', 'viewer');
+  await button(viewer, 'Save my layout').click();
+  await expect(viewer.getByText(/Access denied/)).toBeVisible();
+  await expect(
+    viewer.getByRole('region', { name: 'Assigned layout' }),
+  ).toHaveCount(0);
+  expect(
+    (await checkBoundary(viewer, 'south', layout('personal'))).status,
+  ).toBe(403);
+  await button(viewer, 'Refresh equipment').click();
+  await button(viewer, 'Open traction for LOC-417').click();
+  await expect(viewer.getByText('Customer revision 4')).toBeVisible();
+  await expect(settings(viewer, 'My')).toHaveCount(0);
+  await expect(articles(viewer).nth(1)).toHaveClass(/wide/);
+  await viewer.context().close();
+  console.log(
+    'Personalization revocation removed private data and preserved shared access.',
+  );
+}
 async function pausedLink(ctx) {
   const page = await workspace(ctx, 'south', 'viewer');
   await expect(page.getByText('rail · Assignment 2')).toBeVisible();
@@ -218,6 +379,7 @@ async function pausedLink(ctx) {
   await expect(
     page.locator('.measurement strong').filter({ hasText: '87' }),
   ).toHaveCount(0);
+  await restorePersonal(page);
   await button(page, 'Pause').click();
   await button(page, 'Share investigation').click();
   const link = await page.getByLabel('Investigation link').inputValue();
@@ -226,6 +388,7 @@ async function pausedLink(ctx) {
   );
   expect(tuple.slice(0, 4)).toEqual([2, 'south', 'LOC-417', 2]);
   expect(tuple.at(-1)).toBe(2);
+  expect(JSON.stringify(tuple)).not.toMatch(/South winding|wide|personal/);
   await page.context().close();
   return link;
 }
@@ -259,6 +422,9 @@ async function rollback(ctx, link) {
     viewer.getByRole('heading', { name: 'Drive overview · Revision 2' }),
   ).toBeVisible();
   await expect(viewer.getByText('Assignment 2', { exact: true })).toBeVisible();
+  await expect(headings(viewer, 'Manufacturer winding')).toHaveCount(6);
+  await expect(headings(viewer, sharedName)).toHaveCount(0);
+  await expect(viewer.locator('article.wide')).toHaveCount(0);
   await viewer.context().close();
   console.log(
     'Rollback restored revision 1. Historical link retained revision 2. Source and adjacent equipment remained unassigned.',
@@ -268,7 +434,9 @@ export async function qualifyDistribution(ctx) {
   await configure(ctx);
   const first = await publish(ctx, 1);
   await install(ctx, first, 1);
+  await customize(ctx, first);
   const admin = ctx.admin;
+  await admin.getByLabel('Panel 1 label').fill('Manufacturer winding');
   await admin.getByLabel('Dashboard title').fill('Drive overview');
   await admin
     .getByLabel('Instructions')
@@ -278,5 +446,7 @@ export async function qualifyDistribution(ctx) {
   const second = await publish(ctx, 2);
   expect(second.digest).not.toBe(first.digest);
   await install(ctx, second, 2);
+  await resolveUpgrade(ctx, first, second);
   await rollback(ctx, await pausedLink(ctx));
+  await revokePersonal(ctx);
 }
