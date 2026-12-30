@@ -114,7 +114,101 @@ async function publish({ admin, signIn }, revision) {
     'Independently reviewed, published and exported revision',
     revision,
   );
-  return { digest, buffer };
+  const layout = await downloadLayout(admin, revision, digest);
+  return { digest, buffer, layout };
+}
+
+async function downloadLayout(page, revision, digest) {
+  await button(page, 'Preview Grafana layout').click();
+  const preview = page.getByRole('region', { name: 'Grafana layout' });
+  await expect(preview.getByRole('listitem')).toHaveCount(12);
+  await expect(preview).toContainText('No telemetry connection');
+  if (revision === 2) {
+    await expect(preview).toContainText('Instructions stay in FleetIQ.');
+    if (process.env.CAPTURE)
+      await preview.screenshot({
+        path: process.env.CAPTURE + '/preview-77.png',
+      });
+  }
+  const event = page.waitForEvent('download');
+  await button(page, 'Download Grafana JSON').click();
+  const file = await event;
+  expect(file.suggestedFilename()).toBe(
+    'rail-traction-r' + revision + '-grafana.json',
+  );
+  const json = await readFile(await file.path(), 'utf8');
+  expect(json).not.toMatch(
+    /north|south|LOC-|M-417|installer|viewer|reviewer|binding_id|actor_id|message_id|device_asset_id|Review the winding|South winding/,
+  );
+  const dashboard = JSON.parse(json);
+  const name = revision === 1 ? 'Traction motors' : 'Drive overview';
+  expect(dashboard.title).toBe(
+    name + ' · rail r' + revision + ' · Layout only',
+  );
+  expect(dashboard.description).toBe(
+    'Unconnected FleetIQ layout. Published package SHA-256 ' + digest,
+  );
+  expect(dashboard.panels).toHaveLength(13);
+  expect(dashboard.panels[0]).toMatchObject({
+    type: 'text',
+    title: 'Layout only · No telemetry connection',
+    targets: [],
+  });
+  for (const [i, panel] of dashboard.panels.slice(1).entries()) {
+    const row = Math.floor(i / 2);
+    const role = 'motor.' + (row + 1);
+    const label = revision === 1 ? 'Motor winding' : 'Manufacturer winding';
+    const property =
+      i % 2 ? 'electrical.voltage v1 (optional)' : 'motor.temperature v1';
+    expect(panel).toMatchObject({
+      id: i + 2,
+      title:
+        role + ' · ' + (i % 2 ? 'Supply voltage (volt)' : label + ' (degC)'),
+      description:
+        role +
+        ' v1' +
+        (row >= 4 ? ' (optional)' : '') +
+        ' · ' +
+        property +
+        ' · integer · No telemetry connection',
+      type: revision === 1 ? 'stat' : i % 2 ? 'timeseries' : 'gauge',
+      gridPos: { x: (i % 2) * 12, y: 3 + row * 8, w: 12, h: 8 },
+      datasource: { type: 'grafana', uid: '-- Grafana --' },
+    });
+    expect(panel.targets).toEqual([{ refId: 'A', hide: true }]);
+    if (panel.type === 'gauge')
+      expect(panel.fieldConfig.defaults).toMatchObject({
+        min: 0,
+        max: 100,
+        thresholds: {
+          mode: 'absolute',
+          steps: [{ value: null }, { value: 70 }, { value: 90 }],
+        },
+      });
+  }
+  return json;
+}
+
+async function revokeExport({ admin, revoke }) {
+  await revoke('north', 'dashboards.distribute', 'installer');
+  const files = [];
+  admin.on('download', (file) => files.push(file.suggestedFilename()));
+  const reply = admin.waitForResponse(
+    (r) =>
+      r.url().endsWith('/packages') &&
+      r.request().method() === 'POST' &&
+      r.request().postDataJSON().action === 'export_pinned',
+  );
+  await button(admin, 'Download Grafana JSON').click();
+  expect((await reply).status()).toBe(403);
+  await expect(admin.getByText(/Access denied/)).toBeVisible();
+  await expect(
+    admin.getByRole('region', { name: 'Grafana layout' }),
+  ).toHaveCount(0);
+  expect(files).toEqual([]);
+  console.log(
+    'Revoked distribution after preview. Pinned export denied without download.',
+  );
 }
 
 async function approve({ signIn }, digest) {
@@ -408,7 +502,9 @@ async function rollback(ctx, link) {
     (await checkBoundary(page, 'south', { ...resolve, asset_id: 'LOC-423' }))
       .selection,
   ).toEqual({ generation: 0, manifest: null, digest: null });
-  expect((await checkBoundary(ctx.admin, 'north', resolve)).selection).toEqual({
+  const source = await checkBoundary(ctx.admin, 'north', resolve);
+  expect(source.status).toBe(200);
+  expect(source.selection).toEqual({
     generation: 0,
     manifest: null,
     digest: null,
@@ -437,6 +533,8 @@ export async function qualifyDistribution(ctx) {
   await customize(ctx, first);
   const admin = ctx.admin;
   await admin.getByLabel('Panel 1 label').fill('Manufacturer winding');
+  await admin.getByLabel('Panel 1 view').selectOption('gauge');
+  await admin.getByLabel('Panel 2 view').selectOption('time_series');
   await admin.getByLabel('Dashboard title').fill('Drive overview');
   await admin
     .getByLabel('Instructions')
@@ -449,4 +547,6 @@ export async function qualifyDistribution(ctx) {
   await resolveUpgrade(ctx, first, second);
   await rollback(ctx, await pausedLink(ctx));
   await revokePersonal(ctx);
+  await revokeExport(ctx);
+  return [first.layout, second.layout];
 }
