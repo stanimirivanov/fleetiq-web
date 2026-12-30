@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { qualifyEquipment } from './equipment.mjs';
 import { authority } from './issuer.mjs';
+import { qualifyMonitor } from './monitor.mjs';
 import { qualifyStudio } from './studio.mjs';
 import { author, properties, verifyDashboard } from './traction.mjs';
 
@@ -95,13 +96,18 @@ export async function exercise(browser, origin, project, mode) {
   project();
   if (mode === 'equipment') {
     await grant(admin, 'north', 'grant', 'dashboards.read', 'installer');
-    return qualifyEquipment({
+    const openViewer = () => signIn(browser, origin, 'viewer');
+    await qualifyEquipment({
       admin,
       post: (path, body) => post(admin, 'tenants/north/' + path, body),
       project,
-      openViewer: () => signIn(browser, origin, 'viewer'),
+      openViewer,
       revoke: () => grant(admin, 'north', 'revoke', 'metadata.read'),
     });
+    await grant(admin, 'north', 'grant', 'metadata.read');
+    return qualifyMonitor(openViewer, project, (kind) =>
+      grant(admin, 'north', kind, 'telemetry.read'),
+    );
   }
   if (mode === 'studio') {
     await grant(admin, 'north', 'grant', 'dashboards.read', 'installer');

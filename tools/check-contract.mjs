@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-// fleetiq-platform cbc605b515b61973622afe3270e9511a88330fe5 contracts/http/dist/openapi.json
+// fleetiq-platform ce01e285d7d92bb35c14709090cc7aa39c62314b contracts/http/dist/openapi.json
 const bytes = readFileSync(process.argv[2]);
 assert.equal(
   createHash('sha256').update(bytes).digest('hex'),
