@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { qualifyCapacity } from './capacity.mjs';
 import { qualifyDistribution } from './distribution.mjs';
 import { qualifyEquipment } from './equipment.mjs';
 import { qualifyIncident } from './incident.mjs';
@@ -101,6 +102,24 @@ export async function exercise(browser, origin, project, mode) {
   if (mode !== 'distribution')
     await grant(admin, 'north', 'grant', 'telemetry.read');
   project();
+  if (mode === 'capacity' || mode === 'soak') {
+    await post(admin, 'tenants/north/asset-types', {
+      id: 'motor',
+      version: 1,
+      name: 'Motor',
+      supported_properties: properties.map(({ id, version }) => ({
+        id,
+        version,
+      })),
+    });
+    await author(admin, true);
+    await admin.context().close();
+    return qualifyCapacity(
+      () => signIn(browser, origin, 'viewer'),
+      project,
+      mode === 'soak',
+    );
+  }
   if (mode === 'distribution') {
     return qualifyDistribution({
       admin,
