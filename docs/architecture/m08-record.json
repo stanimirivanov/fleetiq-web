@@ -1,0 +1,21 @@
+{
+  "candidate": {
+    "web": "4762b9318b42df4ff396d14fba387bc6d5890ab6",
+    "platform": "acb1f80bc2df9bf874becf880cd78d6a38776444",
+    "contract": "a034fbb070a414657f7896dd47c7043ca854e81786d76e6083bec3e8f41c4734",
+    "server": "5da718636460690729b91937ca02880a635f867323c85f3584f105aabda0e31e",
+    "workspace": "963c73d1ab3552672a03f0591e9b425fbc6986eb6e08f49f32826ca430c553aa",
+    "studio": "7c38f8230e4fe1e653ba22052580dc277afbdf0bcafb29c4bc5da2d2d0dc0619"
+  },
+  "localSha256": "d581bdfeff508e63b2e5125548a2952ef50f6994834bf1c161995387d8c5ece2",
+  "installed": {
+    "targets": null,
+    "security": null,
+    "accessibility": null,
+    "load": null,
+    "soak": null,
+    "routing": null,
+    "rollback": null,
+    "admission": null
+  }
+}

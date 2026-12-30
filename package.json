@@ -21,6 +21,7 @@
     "stage": "node tools/release/stage.mjs",
     "artifact:verify": "node tools/release/verify.mjs",
     "rehearse": "node tools/release/rehearse.mjs",
+    "readiness": "node tools/release/evidence.mjs",
     "preview": "vite preview apps/workspace",
     "dev": "vite apps/workspace",
     "dev:studio": "vite apps/studio",
