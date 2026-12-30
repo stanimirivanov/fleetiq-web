@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2023",
+    "jsx": "react-jsx",
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "allowImportingTsExtensions": true,
@@ -13,5 +14,12 @@
     "skipLibCheck": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["scenarios", "tools", "tests", "apps", "evaluations"]
+  "include": [
+    "scenarios",
+    "tools",
+    "tests",
+    "apps",
+    "evaluations",
+    "playwright.config.ts"
+  ]
 }
