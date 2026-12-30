@@ -22,6 +22,8 @@ if (!process.env.FLEETIQ_TEST_SERVER)
   throw Error(
     'Set FLEETIQ_TEST_SERVER to the local server executable. See docs/architecture/qualification.md.',
   );
+const capacity =
+  process.argv.includes('--capacity') || process.argv.includes('--soak');
 const binary = realpathSync(process.env.FLEETIQ_TEST_SERVER);
 const name = `web-qualification-${random().slice(0, 16)}`;
 process.umask(0o077);
@@ -59,6 +61,16 @@ for (const signal of ['SIGINT', 'SIGTERM'])
   process.once(signal, () => process.exit(1));
 
 try {
+  if (capacity) {
+    const deadline = setTimeout(
+      () => {
+        console.error('Capacity exercise timed out');
+        process.exit(1);
+      },
+      process.argv.includes('--soak') ? 25 * 3600000 : 10 * 60000,
+    );
+    deadline.unref();
+  }
   const tls = trust(home);
   const bind = await port();
   const secret = random();
@@ -66,7 +78,7 @@ try {
   const origin = `https://127.0.0.1:${await listen(web, '127.0.0.1')}`;
   idp = createServer(tls);
   const provider = `https://127.0.0.2:${await listen(idp, '127.0.0.2')}`;
-  idp.on('request', issuer(provider, origin, secret));
+  idp.on('request', issuer(provider, origin, secret, capacity));
   stage = 'database';
   const DATABASE_URL = await database(name);
   stage = 'bootstrap';
@@ -122,6 +134,7 @@ try {
           'equipment',
           'delayed',
           'load',
+          'update',
           'incident',
           'distribution',
         ].includes(fixture)
@@ -153,13 +166,17 @@ try {
       });
       stage = 'dashboard journey';
     },
-    process.argv.includes('--distribution')
-      ? 'distribution'
-      : process.argv.includes('--equipment')
-        ? 'equipment'
-        : process.argv.includes('--studio')
-          ? 'studio'
-          : 'viewer',
+    capacity
+      ? process.argv.includes('--soak')
+        ? 'soak'
+        : 'capacity'
+      : process.argv.includes('--distribution')
+        ? 'distribution'
+        : process.argv.includes('--equipment')
+          ? 'equipment'
+          : process.argv.includes('--studio')
+            ? 'studio'
+            : 'viewer',
   );
   console.log('Qualification passed');
 } catch (error) {

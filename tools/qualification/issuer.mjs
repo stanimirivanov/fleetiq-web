@@ -10,7 +10,7 @@ const lifetime = (ctx) =>
   ctx.oidc.session?.accountId === 'installer' ? 300 : 18;
 
 // The fixture lives only for the test. Each account gets a fresh browser context.
-export function issuer(url, origin, secret) {
+export function issuer(url, origin, secret, capacity = false) {
   const key = generateKeyPairSync('rsa', {
     modulusLength: 2048,
   }).privateKey.export({ format: 'jwk' });
@@ -29,7 +29,7 @@ export function issuer(url, origin, secret) {
     cookies: { keys: [random()] },
     features: { devInteractions: { enabled: false } },
     ttl: {
-      IdToken: lifetime,
+      IdToken: capacity ? 8 * 60 * 60 : lifetime,
     },
     findAccount: async (_, id) =>
       subjects.includes(id)

@@ -323,3 +323,55 @@ the previous verified selections independently, invalidate stale entry pages,
 recheck both apps, old routes, history and sessions, and halt admission.
 Retain prior assets for clients with older pages open. Record installed
 evidence and approval separately before any publication.
+
+## Concurrent monitoring and recovery
+
+Use the connected prerequisites above, a dedicated host with memory for
+50 Chromium contexts, and a reviewed server executable. Run `pnpm capacity`
+for a short sample or `pnpm soak` for a 24-hour service exercise. Save
+stdout outside the checkout, capture exit status and retain the revision,
+server hash, Chromium version and lines beginning with `Capacity` or
+`Telemetry load`. Do not capture cookies, browser traces or bodies.
+
+Each of 50 browser contexts authenticates independently with the disposable
+viewer account. Sign-ins ramp in batches of five. Each viewer monitors 20
+cards (two populated properties repeated ten times, deduplicated to two
+live targets). A separate coordinated burst issues one 100-target query per
+viewer across 50 synthetic motors. Every frame is checked against the fixture.
+Query timing includes bounded capacity retries. The cumulative response
+counters include normal monitoring and burst traffic. The one induced offline
+request has no HTTP response. Confirm that readings clear and then recover.
+
+The proposed thresholds in milliseconds apply to these local proxies.
+
+| Measure | Sample | Target |
+| --- | --- | --- |
+| First interaction | Final signed-in navigation to enabled tenant selector, including session check | 3000 |
+| Loaded switch | Start live to 20 rendered readings on the same board | 1000 |
+| Zoom | Ten viewers zoom into a populated UTC window and observe the expected value | 1000 |
+| Update | Local projection command completion to observed change of the first displayed reading | 2000 |
+
+Report nearest-rank p50, p95, maximum and counts over each objective.
+Playwright scheduling contributes to latency. Projection duration is separate.
+This does not measure customer networks, 50 different principals, single
+sign-on latency, different-board switches or 100 distinct signals per rendered
+dashboard. Recheck those assumptions with the installation owner.
+
+The short mode samples for 30 seconds, then rehearses a single handoff.
+The long mode samples approximately once per minute with a 25-hour deadline
+including setup. Check accumulated faults, query errors, capacity responses,
+maximum and summed browser JS heap and driver resident bytes over time.
+Missing progress, stale polling, loss of a viewer, unexpected document load,
+page error, crash or failed burst invalidates the run. Review raw memory
+trends against the approved host budget and include server and database
+resource observations from the installed environment.
+
+The synthetic capacity issuer uses eight-hour ID tokens. Other journeys
+retain their original expiry tests. The platform caps each session at eight
+hours, so the service exercise signs in replacements before closing the prior
+contexts every seven hours. It records those rotations explicitly. Temporary
+certificates span two days. No browser process or platform restart is planned.
+A complete run only establishes the elapsed service interval under this
+staffed model. The deployment owner must separately accept the shift model,
+memory trend and actual installed workload. A short run cannot clear the
+24-hour gate.

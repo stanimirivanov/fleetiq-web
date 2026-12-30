@@ -44,8 +44,20 @@ const first = {
 };
 const latest = { schema_version: 1, title: 'Traction monitoring', panels };
 
-export async function author(admin) {
-  for (const [index, definition] of [first, latest].entries()) {
+export async function author(admin, dense = false) {
+  const definition20 = {
+    ...latest,
+    schema_version: 2,
+    panels: Array.from({ length: 20 }, (_, i) => ({
+      ...panels[i % 2],
+      label: 'Position ' + (i + 1),
+      width: 'standard',
+    })),
+  };
+  for (const [index, definition] of [
+    first,
+    dense ? definition20 : latest,
+  ].entries()) {
     const revision = index + 1;
     const receipt = await admin.evaluate(
       async ({ path, definition }) => {
