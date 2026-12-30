@@ -9,6 +9,11 @@ import {
   target,
   windowMode,
 } from './frames.ts';
+import {
+  type Focus,
+  type Investigation,
+  matchesPanel,
+} from './investigation.ts';
 import { prepare, type Selection } from './prepare.ts';
 import type { Definition } from './traction-contract.ts';
 import type { Scope } from './traction-controller.ts';
@@ -18,14 +23,20 @@ export function createMonitor(
   scope: Scope,
   definition: Definition,
   width: () => number,
+  initial?: Investigation,
 ) {
-  const [cursor, pointAt] = createSignal<number>();
-  const [range, setRange] = createSignal<Range>();
+  const [focus, highlight] = createSignal<Focus | null>(initial?.focus ?? null);
+  const [cursor, pointAt] = createSignal<number | undefined>(
+    initial?.cursor ?? undefined,
+  );
+  const [range, setRange] = createSignal<Range | undefined>(
+    initial ? { start: initial.start, end: initial.end } : undefined,
+  );
   const [frame, setFrame] = createSignal<ReturnType<typeof decode>>();
   const [status, setStatus] = createSignal('Connecting');
   const [restart, setRestart] = createSignal(false);
   const [selection, setSelection] = createSignal<Selection>();
-  let recorded = 0;
+  let recorded = initial?.known ?? 0;
   let indexes = new Map<string, number>();
   function clear() {
     batch(() => {
@@ -67,6 +78,14 @@ export function createMonitor(
     if (signal.aborted) return;
     if (!plan) {
       clear();
+      return;
+    }
+    if (
+      focus() &&
+      !plan.cells.some((c) => matchesPanel(focus(), definition, c))
+    ) {
+      clear();
+      setStatus('Focused panel unavailable for this selection');
       return;
     }
     const targets = distinct(plan.cells);
@@ -131,10 +150,11 @@ export function createMonitor(
   function select(next?: Range) {
     stop();
     failures = 0;
-    recorded = Date.now();
+    if (!range() || !next) recorded = Date.now();
     batch(() => {
       clear();
       pointAt(undefined);
+      if (!next) highlight(null);
       setRange(next);
       setStatus('Connecting');
     });
@@ -172,6 +192,9 @@ export function createMonitor(
     window.removeEventListener('online', refresh);
   });
   return {
+    focus,
+    highlight,
+    known: () => recorded,
     cursor,
     pointAt,
     status,

@@ -218,3 +218,33 @@
 .queue p {
   margin: 8px 0;
 }
+.share {
+  margin: 12px 0;
+}
+.share p {
+  color: var(--muted);
+  max-width: 80ch;
+  font-size: 0.9rem;
+  margin: 10px 0;
+}
+.share input {
+  background: var(--paper);
+  color: var(--text);
+  min-width: 0;
+  flex: 1;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.focus-panel {
+  float: right;
+  padding: 5px 10px;
+  font-size: 0.85rem;
+}
+.focused {
+  outline: 2px solid var(--accent);
+}
+.focus-panel[aria-pressed="true"] {
+  background: var(--button);
+  color: white;
+}

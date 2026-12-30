@@ -162,4 +162,9 @@ assert.ok(
     '/api/v1/tenants/{tenant_id}/assets/{asset_id}/properties/{property_id}/versions/{version}/interpretations/{interpretation}'
   ].get.responses[404],
 );
+assert.equal(
+  paths['/api/v1/tenants/{tenant_id}/assets/{asset_id}'].get.operationId,
+  'getAsset',
+);
+assert.ok(paths[dash + '/revisions/{revision}'].get.responses[404]);
 console.log('Verified pinned FleetIQ HTTP contract');

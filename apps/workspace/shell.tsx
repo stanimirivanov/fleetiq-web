@@ -1,9 +1,18 @@
 /** @jsxImportSource solid-js */
 
-import { createSignal, type JSX, Match, Show, Switch } from 'solid-js';
+import {
+  createSignal,
+  type JSX,
+  Match,
+  onCleanup,
+  onMount,
+  Show,
+  Switch,
+} from 'solid-js';
 import { render } from 'solid-js/web';
 import { Catalogue, type Designer } from './equipment.tsx';
 import locomotive from './locomotive.svg';
+import { Reopen } from './reopen.tsx';
 import './style.css';
 import { createSession, messages } from './session.ts';
 
@@ -75,6 +84,23 @@ function Welcome(props: { children: JSX.Element }) {
 function App(props: { designer: Designer | undefined }) {
   const session = createSession();
   const phase = session.phase;
+  const [link, setLink] = createSignal('');
+  function consume() {
+    const hash = props.designer ? '' : location.hash;
+    if (hash)
+      history.replaceState(null, '', location.pathname + location.search);
+    setLink(hash);
+  }
+  consume();
+  onMount(() => {
+    if (props.designer) return;
+    const change = () => {
+      if (session.actor()) void session.refresh();
+      consume();
+    };
+    window.addEventListener('hashchange', change);
+    onCleanup(() => window.removeEventListener('hashchange', change));
+  });
   return (
     <>
       <header>
@@ -97,7 +123,13 @@ function App(props: { designer: Designer | undefined }) {
           </div>
           <Theme />
           <Show when={session.actor()}>
-            <button type="button" onClick={session.logout}>
+            <button
+              type="button"
+              onClick={() => {
+                setLink('');
+                void session.logout();
+              }}
+            >
               Sign out
             </button>
           </Show>
@@ -113,12 +145,22 @@ function App(props: { designer: Designer | undefined }) {
               <p>{messages[phase()][1]}</p>
               <Switch>
                 <Match when={phase() === 'anonymous' || phase() === 'expired'}>
+                  <Show when={link()}>
+                    <p>After sign-in, reopen your investigation link.</p>
+                  </Show>
                   <a class="action" href="/api/v1/auth/login">
                     Sign in
                   </a>
                 </Match>
                 <Match when={phase() === 'uncertain'}>
-                  <button type="button" class="action" onClick={session.logout}>
+                  <button
+                    type="button"
+                    class="action"
+                    onClick={() => {
+                      setLink('');
+                      void session.logout();
+                    }}
+                  >
                     Retry sign out
                   </button>
                 </Match>
@@ -136,11 +178,28 @@ function App(props: { designer: Designer | undefined }) {
           }
         >
           {(actor) => (
-            <Catalogue
-              designer={props.designer}
-              end={actor.expires_at_ms}
-              expire={session.expire}
-            />
+            <Show
+              when={link()}
+              keyed
+              fallback={
+                <Catalogue
+                  designer={props.designer}
+                  end={actor.expires_at_ms}
+                  expire={session.expire}
+                />
+              }
+            >
+              {(hash) => (
+                <Reopen
+                  hash={hash}
+                  expire={() => {
+                    session.expire();
+                    setLink('');
+                  }}
+                  close={() => setLink('')}
+                />
+              )}
+            </Show>
           )}
         </Show>
       </main>

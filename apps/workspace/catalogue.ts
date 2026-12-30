@@ -14,31 +14,8 @@ function query(trail: string[]) {
   if (last) params.set('after', last);
   return '?' + params.toString();
 }
-export function createCatalogue(expire: () => void) {
-  const [position, setPosition] = createSignal(initial());
-  const [page, tenants] = createSignal<TenantPage>();
-  const [list, assets] = createSignal<AssetPage>();
-  const [tenantMessage, tenantStatus] = createSignal('');
-  const [message, status] = createSignal('');
-  const selected = () =>
-    page()?.tenants.find((t) => t.tenant_id === position().tenant);
-  const historyEntries = new Map<string, Selection>();
-  let controller: AbortController | undefined;
-  function remember(selection: Selection, replace = false) {
-    const key = crypto.randomUUID();
-    historyEntries.set(key, selection);
-    if (replace) history.replaceState({ key }, '');
-    else history.pushState({ key }, '');
-  }
-  function reset(selection: Selection) {
-    controller?.abort();
-    controller = new AbortController();
-    assets(undefined);
-    status('');
-    setPosition(selection);
-    return controller.signal;
-  }
-  async function read(
+export function createReader(expire: () => void) {
+  return async function read(
     path: string,
     signal: AbortSignal,
     body?: string,
@@ -74,7 +51,33 @@ export function createCatalogue(expire: () => void) {
     } catch {
       if (!signal.aborted) return { code: 0, value: null };
     }
+  };
+}
+export function createCatalogue(expire: () => void) {
+  const [position, setPosition] = createSignal(initial());
+  const [page, tenants] = createSignal<TenantPage>();
+  const [list, assets] = createSignal<AssetPage>();
+  const [tenantMessage, tenantStatus] = createSignal('');
+  const [message, status] = createSignal('');
+  const selected = () =>
+    page()?.tenants.find((t) => t.tenant_id === position().tenant);
+  const historyEntries = new Map<string, Selection>();
+  let controller: AbortController | undefined;
+  function remember(selection: Selection, replace = false) {
+    const key = crypto.randomUUID();
+    historyEntries.set(key, selection);
+    if (replace) history.replaceState({ key }, '');
+    else history.pushState({ key }, '');
   }
+  function reset(selection: Selection) {
+    controller?.abort();
+    controller = new AbortController();
+    assets(undefined);
+    status('');
+    setPosition(selection);
+    return controller.signal;
+  }
+  const read = createReader(expire);
   async function loadTenants(next: Selection, denied = false) {
     const signal = reset(next);
     tenants(undefined);
