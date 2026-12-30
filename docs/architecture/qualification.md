@@ -1,12 +1,12 @@
 # Isolated HTTPS qualification and rollout handoff
 
-The opt-in test runs the production Web build against a real platform process and disposable PostgreSQL. Only the local identity provider and equipment are synthetic. The test never selects a deployed installation. Web CI runs independent contract fixtures. Run this exercise when changing the session, routing, catalogue or platform pin.
+The opt-in test runs the production Web build against a real platform process and disposable PostgreSQL. The identity provider, accounts, equipment and telemetry are synthetic. The test never selects a deployed installation. Web CI runs independent contract fixtures. Run this exercise when changing the session, routing, catalogue, dashboard, readings or platform pin.
 
 ## Repeat the test
 
 Use an isolated Linux development host with a local Docker Engine on the standard Unix socket, OpenSSL, NSS `certutil`, Node 24, Corepack and the platform Rust toolchain. The test binds ephemeral loopback ports and provides a synthetic account chooser. Keep this environment private. The identity fixture has an in-memory adapter and intentionally short lifetimes.
 
-1. Prepare a clean [platform revision](https://github.com/stanimirivanov/fleetiq-platform/commit/b25780e4876ac1e74351a65d2fc0253ea994bd1d). Build `cargo build --locked --bin fleetiq-server` there. Set `FLEETIQ_TEST_SERVER` to the absolute path of the resulting executable.
+1. Prepare a clean [platform revision](https://github.com/stanimirivanov/fleetiq-platform/commit/6d5df229a9a18724a2b1fab37cff18afbc43e7aa). Build `cargo build --locked --bin fleetiq-server` there. Set `FLEETIQ_TEST_SERVER` to the absolute path of the resulting executable.
 2. In Web, run `node tools/check-contract.mjs /path/to/platform/contracts/http/dist/openapi.json`. Review the [consumer contract](browser-contract.md) if the pin differs.
 3. Run `pnpm install --frozen-lockfile`, `pnpm exec playwright install --with-deps chromium --only-shell` and `pnpm verify`. Preload the exact PostgreSQL image below. The runner refuses to pull another image.
 4. Run `pnpm qualify`. The process creates a temporary CA, separate browser home and trust database, temporary issuer keys and credentials, a loopback gateway, a local platform and an empty tmpfs-backed database. It bootstraps the installer, then uses authenticated HTTP for provisioning. Chromium uses normal certificate verification. Check the final cleanup line and the exit code. After an abnormal host interruption, inspect remaining temporary resources for this particular run before removal.
@@ -17,9 +17,30 @@ docker pull postgres@sha256:1a0c23d53c1ad77468c8653fa6eed4f4105cfbef9e6f027bc1df
 
 The runner supplies a fresh database URL and generated settings directly to child processes. It needs no user account, existing identity provider or customer data. It reports stages and counts. Keep credentials, authorization URLs, cookies, browser traces and database contents out of results.
 
-## Observed evidence
+## M02 dashboard evidence
 
-The exercise in [issue 12](https://github.com/stanimirivanov/fleetiq-web/issues/12) used the unchanged [Web application at 0947788](https://github.com/stanimirivanov/fleetiq-web/tree/09477887c5c62477d490ce6ec785ee2456facea4/apps/workspace), the platform revision above built from a clean Git archive with Cargo locked offline and dev debug information disabled, Node 24.22.3, Chromium 159.0.8154.6 and PostgreSQL 18.6. SHA-256 values identify the local artifacts. Compiler and build environment changes may change these bytes.
+[Issue 20](https://github.com/stanimirivanov/fleetiq-web/issues/20) exercised the [production workspace](https://github.com/stanimirivanov/fleetiq-web/tree/bb956d86b6caf09b1d4c8275e23acf13f33638cb/apps/workspace) with the platform source tree from step 1. The run used Node 24.22.3, pnpm 12.16.1, Chromium 159.0.8154.6 and PostgreSQL 18.6. The server used a locked development build with debug information disabled. Hashes identify the local artifacts.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Web JavaScript | `7f73bc94a412a6185fd14948dd1aa889dcaf56d70ba760bcc91179288e87d95c` |
+| Platform server | `79facfe3894e0ba5648a065c0709713a8d60ac814629815f485fa520934a3e4f` |
+| Published OpenAPI | `ef1eee780c70e7962f280efb46bf20dc0c27f749a7b29919c46156f76832b05e` |
+
+After HTTP provisioning, the runner inserts [two synthetic observations and their history](../../tools/qualification/traction.sql) into its own disposable database. It runs the server's `rebuild-current` command for the north tenant. This covers projection, authorized reads and display. Device transport, signal decoding and live updates are outside this test. Never apply the fixture to an installation.
+
+| Check | Observed result |
+| --- | --- |
+| Persistence | The installer saved revisions 1 and 2 through authorized browser PUTs. A viewer in a separate browser context could still read revision 1. Opening Traction showed the second title and both panels in order. |
+| Evidence | Voltage was 750 volt with good quality. Winding temperature was 83 degC with uncertain quality. Both readings were stale by design. The browser matched the actual current responses for values, units, quality, freshness, observation times, time basis and evaluation times. |
+| Tenant change | The south tenant had dashboard read access and no saved definition. The north readings disappeared. Revoking south equipment access produced 403 and removed the row. |
+| Permission change | Revoking north telemetry access produced 403 on refresh and cleared the readings. The viewer could reopen revision 2 with a permission message. Restoring the grant and refreshing tenants recovered both readings. |
+| Session change | Natural expiry cleared the view and returned 401. A fresh viewer reopened revision 2 with matching evidence. Signing out cleared both readings and returned 401 on a session check. |
+| Cleanup | The runner removed the temporary container and trust directory. |
+
+## M01 session evidence
+
+The exercise in [issue 12](https://github.com/stanimirivanov/fleetiq-web/issues/12) used the unchanged [Web application at 0947788](https://github.com/stanimirivanov/fleetiq-web/tree/09477887c5c62477d490ce6ec785ee2456facea4/apps/workspace), [the earlier platform revision](https://github.com/stanimirivanov/fleetiq-platform/commit/b25780e4876ac1e74351a65d2fc0253ea994bd1d) built from a clean Git archive with Cargo locked offline and dev debug information disabled, Node 24.22.3, Chromium 159.0.8154.6 and PostgreSQL 18.6. SHA-256 values identify the local artifacts. Compiler and build environment changes may change these bytes.
 
 | Artifact | SHA-256 |
 | --- | --- |
@@ -42,6 +63,6 @@ At [deployment c2aad64](https://github.com/stanimirivanov/fleetiq-deploy/tree/c2
 
 1. Web supplies a separately versioned immutable `apps/workspace/dist` artifact, provenance and compatibility pin. Exclude evaluation bundles and test tooling. The platform owner maintains the compatible API, origin and browser callback rules.
 2. Deployment owns optional admission and routing. Preserve the existing default root. A parallel trial can use a separate HTTPS origin with its own configured platform listener, same-origin API and registered `/api/v1/auth/callback`. The platform redirects to the root. Sharing the current listener or adding a path prefix requires an explicit design for origin validation, callback destination and static paths.
-3. Before admission, verify both frontends on their intended origins, session and tenant isolation, independent upgrades and rollback. Remove the trial route or restore its prior immutable artifact to recover. Keep the existing route and data intact. No database migration is required by these Web changes.
+3. Before admission, verify both frontends on their intended origins, session and tenant isolation, independent upgrades and rollback. Remove the trial route or restore its prior immutable artifact to recover. Keep the existing route and data intact. For M02 the platform owner must apply migration 0078 and roll out compatible servers and clients before enabling the new actions. Older clients can reject the expanded grant list. Withdraw new grants before reverting clients and preserve saved revisions. Follow the [platform rollout instructions](https://github.com/stanimirivanov/fleetiq-platform/blob/6d5df229a9a18724a2b1fab37cff18afbc43e7aa/docs/operations/saved-dashboards.md).
 
 This is an isolated source qualification. Installed packaging, parallel routing, real identity infrastructure, browser coverage, load, soak and rollback belong to the deployment and M08 gates. Publishing needs separate authorization.
