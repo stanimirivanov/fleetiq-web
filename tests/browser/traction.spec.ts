@@ -1352,3 +1352,72 @@ test('assigned equipment keeps personal widths separate and rejects stale saves'
   await expect(page.getByText(/changed elsewhere/)).toBeVisible();
   await expect(name).toHaveValue('Shared edit');
 });
+
+test('upgrade requires a choice and restores an earlier layer as a new revision', async ({
+  page,
+}) => {
+  await setup(page, ['metadata.read', 'dashboards.read', 'dashboards.assign']);
+  const old = {
+    ...active,
+    generation: 6,
+    digest: 'c'.repeat(64),
+    manifest: {
+      ...active.manifest,
+      revision: 7,
+      definition: {
+        ...motorTemplate,
+        panels: motorTemplate.panels.map((p) => ({ ...p, label: 'Prior' })),
+      },
+    },
+  };
+  const history = [
+    {
+      ...old,
+      revision: 1,
+      layer: 'customer',
+      edits: [{ panel: 1, field: 'width', value: 'wide' }],
+    },
+    {
+      ...old,
+      revision: 2,
+      layer: 'customer',
+      edits: [{ panel: 1, field: 'label', value: 'Customer winding' }],
+    },
+  ];
+  await page.route(saved + '/packages', (r) => {
+    const cmd = r.request().postDataJSON();
+    if (cmd.action === 'resolve') return r.fulfill({ json: active });
+    if (cmd.action === 'save_layout') {
+      expect(cmd.revision).toBe(history.length);
+      expect(cmd.digest).toBe(active.digest);
+      history.push({
+        ...active,
+        revision: cmd.revision + 1,
+        layer: 'customer',
+        edits: cmd.edits,
+      });
+      return r.fulfill({ json: history.at(-1) });
+    }
+    return r.fulfill({
+      json: cmd.revision ? history[cmd.revision - 1] : history.at(-1),
+    });
+  });
+  await open(page);
+  const show = () => page.getByText('Customer layout', { exact: true }).click();
+  await show();
+  const save = page.getByRole('button', { name: 'Save customer layout' });
+  await expect(save).toBeDisabled();
+  await page.getByRole('button', { name: 'Keep Customer winding' }).click();
+  await save.click();
+  await expect(page.getByText('Customer revision 3')).toBeVisible();
+  expect(history.at(-1)?.edits[0]?.value).toBe('Customer winding');
+  await show();
+  await page.getByLabel('Earlier customer revision').fill('1');
+  await page.getByRole('button', { name: 'Preview revision' }).click();
+  await expect(
+    page.getByText('Restoring revision 1 as a new revision.'),
+  ).toBeVisible();
+  await save.click();
+  await expect(page.getByText('Customer revision 4')).toBeVisible();
+  expect(history.at(-1)?.edits).toEqual(history[0]?.edits);
+});

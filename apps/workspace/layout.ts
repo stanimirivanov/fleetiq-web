@@ -91,8 +91,57 @@ export function apply(source: Template, edits: Edit[]): Template {
   }
   return { ...source, panels };
 }
-export function effective(base: Base, sheet: Sheet): Edit[] {
-  return sheet.digest === base.digest ? sheet.edits : [];
+type Conflict = {
+  edit: Edit;
+  property: string;
+  target?: number;
+  incoming?: string;
+};
+export function reconcile(
+  base: Pick<Base, 'digest' | 'manifest'>,
+  sheet: Sheet,
+) {
+  const edits: Edit[] = [];
+  const conflicts: Conflict[] = [];
+  if (!sheet.manifest || sheet.digest === base.digest)
+    return { edits: sheet.edits, conflicts };
+  const original = template(sheet.manifest.definition);
+  const current = template(base.manifest.definition);
+  const sameType = (a: Template['root_type'], b: Template['root_type']) =>
+    a.id === b.id && a.version === b.version;
+  const compatible =
+    sheet.manifest.publisher === base.manifest.publisher &&
+    sameType(original.root_type, current.root_type) &&
+    sameType(original.component_type, current.component_type);
+  for (const edit of sheet.edits) {
+    const prior = original.panels[edit.panel - 1];
+    if (!prior) throw Error('Missing layout base');
+    const same = (p: Template['panels'][number]) =>
+      p.property_id === prior.property_id && p.version === prior.version;
+    const property = prior.property_id + ' v' + prior.version;
+    const matches = current.panels.filter(same);
+    const panel = matches[0];
+    if (
+      !compatible ||
+      !panel ||
+      matches.length !== 1 ||
+      original.panels.filter(same).length !== 1 ||
+      panel.kind !== prior.kind ||
+      panel.unit !== prior.unit
+    ) {
+      conflicts.push({ edit, property });
+      continue;
+    }
+    const target = current.panels.indexOf(panel) + 1;
+    const incoming = panel[edit.field];
+    if (prior[edit.field] !== incoming && incoming !== edit.value)
+      conflicts.push({ edit, property, target, incoming });
+    else edits.push({ ...edit, panel: target });
+  }
+  return { edits, conflicts };
+}
+export function effective(base: Base, sheet: Sheet) {
+  return reconcile(base, sheet).edits;
 }
 export async function loadLayouts(
   scope: Scope,

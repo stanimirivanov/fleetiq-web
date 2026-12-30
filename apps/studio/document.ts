@@ -1,5 +1,10 @@
 import { createSignal, onCleanup } from 'solid-js';
 import type { EditorScope } from '../workspace/equipment.tsx';
+import { apply, fetchLayer, reconcile } from '../workspace/layout.ts';
+import {
+  template as assignedTemplate,
+  selection,
+} from '../workspace/packages.ts';
 import {
   isCatalogue,
   isDefinition,
@@ -329,6 +334,55 @@ export function createDraft(scope: EditorScope, base: Loaded) {
     setPhase('retry');
     setNotice('Save unconfirmed. Retry the same revision or reload latest.');
   }
+  const [copying, copy] = createSignal(false);
+  async function detach() {
+    if (locked() || copying()) return;
+    copy(true);
+    const before = json();
+    const loaded = await selection(scope, controller.signal);
+    const sheet = loaded?.manifest
+      ? await fetchLayer(scope, controller.signal, 'customer')
+      : undefined;
+    if (controller.signal.aborted) return;
+    copy(false);
+    if (!loaded?.manifest || !loaded.digest || !sheet)
+      return setNotice('Active customer layout unavailable.');
+    if (before !== json() || locked())
+      return setNotice('Draft changed. Copy again to review.');
+    const { manifest, digest } = loaded;
+    const result = reconcile({ manifest, digest }, sheet);
+    if (result.conflicts.length)
+      return setNotice(
+        'Resolve customer layout conflicts in Workspace before copying.',
+      );
+    if (
+      (dirty() || revision()) &&
+      !window.confirm(
+        'Replace this draft with a detached copy? Nothing is saved until you save a revision.',
+      )
+    )
+      return;
+    const layout = apply(assignedTemplate(manifest.definition), result.edits);
+    const settings =
+      manifest.definition.schema_version === 4
+        ? manifest.definition
+        : undefined;
+    configure(requirements(layout));
+    setTitle(layout.title);
+    instruct(settings?.instructions ?? '');
+    include(settings?.alerts ?? false);
+    setPanels(
+      layout.panels.map((p, i) => ({
+        ...p,
+        ...(settings ? { view: settings.views[i] as View } : {}),
+      })),
+    );
+    setNotice(
+      'Detached copy from assignment ' +
+        loaded.generation +
+        '. Saving updates the local traction draft for unassigned equipment only.',
+    );
+  }
   function repeat() {
     if (locked() || equipment()) return;
     if (!panels().length) {
@@ -387,6 +441,8 @@ export function createDraft(scope: EditorScope, base: Loaded) {
     equipment,
     template,
     repeat,
+    detach,
+    copying,
     update,
     simple,
     panels,

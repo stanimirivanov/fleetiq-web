@@ -838,6 +838,17 @@ test('preview the earlier release before rollback and explicitly retire an assig
     const cmd = r.request().postDataJSON();
     if (cmd.action === 'library')
       return r.fulfill({ json: { installed: [], history } });
+    if (cmd.action === 'layout')
+      return r.fulfill({
+        json: {
+          layer: 'customer',
+          revision: 0,
+          generation: 0,
+          digest: null,
+          manifest: null,
+          edits: [],
+        },
+      });
     if (cmd.action === 'resolve') return r.fulfill({ json: current });
     if (cmd.action === 'preview')
       return r.fulfill({
@@ -896,3 +907,36 @@ matrix(
     ]);
   },
 );
+
+test('detach copies the active customer layout into an unsaved draft only', async ({
+  page,
+}) => {
+  await page.route(path, (r) => r.fulfill({ status: 404 }));
+  const active = { generation: 1, digest, manifest };
+  await page.route(path + '/packages', (r) => {
+    const cmd = r.request().postDataJSON();
+    if (cmd.action === 'resolve') return r.fulfill({ json: active });
+    expect(cmd.action).toBe('layout');
+    expect(cmd.layer).toBe('customer');
+    return r.fulfill({
+      json: {
+        ...active,
+        layer: 'customer',
+        revision: 1,
+        edits: [{ panel: 1, field: 'label', value: 'Customer supply' }],
+      },
+    });
+  });
+  let writes = 0;
+  await page.route(write, (r) => {
+    writes++;
+    return r.fulfill({ status: 409 });
+  });
+  await open(page);
+  await page
+    .getByRole('button', { name: 'Copy assigned layout to draft' })
+    .click();
+  await expect(page.getByLabel('Panel 1 label')).toHaveValue('Customer supply');
+  await expect(page.getByText(/Detached copy/)).toBeVisible();
+  expect(writes).toBe(0);
+});
