@@ -260,3 +260,26 @@ At [deployment c2aad64](https://github.com/stanimirivanov/fleetiq-deploy/tree/c2
 3. Before admission, verify both frontends on their intended origins, session and tenant isolation, independent upgrades and rollback. Remove the trial route or restore its prior immutable artifact to recover. Keep the existing route and data intact. The platform owner must apply migration 0078 for dashboard grants, 0079 for responsive layouts and 0080 for equipment templates. Roll out compatible servers and readers before admitting Studio writes. Withdraw Studio first to recover and retain readers for all three document versions. Older clients can reject the expanded grant list. Withdraw new grants before reverting clients and preserve saved revisions. Follow the [platform rollout instructions](https://github.com/stanimirivanov/fleetiq-platform/blob/43445e23a54ff8e9e4f4e8767902414d5f79ae77/docs/operations/saved-dashboards.md).
 
 This is an isolated source qualification. Installed packaging, parallel routing, real identity infrastructure, browser coverage, sustained load, soak and rollback belong to the deployment and M08 gates. Publishing needs separate authorization.
+
+## Release browser matrix
+
+With locked dependencies, install the Playwright Chromium, Firefox and WebKit
+engines and their Linux prerequisites on the test host. Run `pnpm matrix` on
+the candidate tree and retain the output and exit status with the revision.
+The production previews use intercepted synthetic responses. Each successful
+case emits JSON with engine version, CSS viewport, persisted theme, setup and
+interaction milliseconds. Require 54 passing cases and no errors.
+
+- Workspace opens a 20-card dashboard, verifies all exact readings and scrolls
+  to the last card at 1024×768 landscape and four desktop sizes.
+- Studio edits, reorders and previews at 1366×768, 1920×1080, 2560×1440
+  and 3840×2160. Tablet authoring is outside the release scope.
+- Both apps exercise light and dark, keyboard switching, tab order, visible
+  focus, labelled controls, document width and card overflow. Setup includes
+  fixture navigation and checks. Interaction includes automation and assertions.
+
+Use these timings to investigate regressions. Use the connected exercise for
+load objectives. Review focus visibility, reading order, announcements,
+contrast, magnification and keyboard-only completion with assistive technology
+on installed devices before admission. Headless WebKit provides engine coverage
+only. Capture the target browser and OS versions during installed review.

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
+import { matrix } from './matrix.ts';
 
 test.use({ baseURL: 'http://127.0.0.1:45263' });
 const all = [
@@ -871,3 +872,27 @@ test('preview the earlier release before rollback and explicitly retire an assig
   await page.getByRole('button', { name: 'Retire dashboard' }).click();
   await expect(page.getByText('Retired · Assignment 4')).toBeVisible();
 });
+
+matrix(
+  'Studio',
+  async (page) => {
+    await page.route(path, (r) => r.fulfill({ json: saved() }));
+    await page.route(current, (r) => r.fulfill({ status: 404 }));
+    await open(page);
+  },
+  async (page) => {
+    const label = page.getByLabel('Panel 1 label');
+    await label.fill('North supply');
+    await page
+      .getByRole('button', { name: 'Move panel 2 earlier' })
+      .press('Enter');
+    await expect(page.getByLabel('Panel 2 label')).toHaveValue('North supply');
+    await page
+      .getByRole('button', { name: 'Preview', exact: true })
+      .press('Enter');
+    await expect(page.locator('article h3')).toHaveText([
+      'Motor temperature',
+      'North supply',
+    ]);
+  },
+);
