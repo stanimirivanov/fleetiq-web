@@ -239,6 +239,7 @@ export function Catalogue(props: {
               />
             ) : (
               <Traction
+                actions={c.selected()?.actions ?? []}
                 acknowledge={
                   c.selected()?.actions.includes('alerts.acknowledge') ?? false
                 }

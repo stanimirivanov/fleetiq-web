@@ -1,6 +1,6 @@
 # Browser contract
 
-Types and guards in [contract.ts](../../apps/workspace/contract.ts) are hand-derived from the [published platform contract](https://github.com/stanimirivanov/fleetiq-platform/blob/acb1f80bc2df9bf874becf880cd78d6a38776444/contracts/http/dist/openapi.json). Run `node tools/check-contract.mjs /path/to/openapi.json` against that revision. The check fails on any changed bytes. Review changes, adapt guards and browser tests and update the pin together. Normal Web builds and tests require no checkout of other projects.
+Types and guards in [contract.ts](../../apps/workspace/contract.ts) are hand-derived from the [published platform contract](https://github.com/stanimirivanov/fleetiq-platform/blob/3add4368e06e542b9543d5a7c6af43ff5d14b676/contracts/http/dist/openapi.json). Run `node tools/check-contract.mjs /path/to/openapi.json` against that revision. The check fails on any changed bytes. Review changes, adapt guards and browser tests and update the pin together. Normal Web builds and tests require no checkout of other projects.
 
 Serve the Web root and the FleetIQ API on the same HTTPS origin. Forward the complete `/api/v1/` prefix without rewriting it. A top-level login navigation goes to the platform's fixed login path. Its registered callback returns to the origin root. The platform owns session cookies and identity mapping. A session read validates the actor and absolute expiry. A 401 offers sign-in. Malformed results, denied access and service errors clear the workspace. Client time enforces the display deadline. Server checks remain authoritative.
 
@@ -149,3 +149,21 @@ Text, withheld values and unsupported conversions stay in source form. Local
 time includes the browser zone and offset alongside UTC. History, thresholds,
 alerts, query bounds and investigation identities are independent of display
 choices. Reload restores source units and UTC.
+
+## Equipment layouts
+
+Install Platform migration 0083 and the compatible server before this Web
+pair. Upgrade all closed action readers before granting
+`dashboards.personalize`. Readers of an assignment require dashboard and
+metadata read. A missing or malformed layout response stops display. A denial
+refreshes grants. Tenant, equipment and session changes discard drafts.
+
+For each active assignment Workspace loads the customer layer. A caller with
+assignment authority can set panel labels and widths. Separately authorized
+users can set their own widths, which take precedence over the shared values.
+Save one layer at a time. Saving refreshes the dashboard. Blank labels and
+inherited widths track the underlying layer. Reset appends an empty revision.
+The original installed manifest, signal definitions, telemetry rights and
+investigation links remain unchanged. Shared investigations read the pinned
+manufacturer assignment independently of the sender's presentation.
+To recover, disable writes and retain the compatible Platform and history.
