@@ -10,7 +10,7 @@
   "scripts": {
     "check": "node --test tools/docs.test.mjs && biome ci . && pnpm typecheck && pnpm test",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --exclude tools/docs.test.mjs --exclude tests/browser/compare.spec.ts --exclude tests/browser/workspace.spec.ts",
+    "test": "vitest run --exclude tools/docs.test.mjs --exclude 'tests/browser/**'",
     "fleet": "node scenarios/replay.ts",
     "build:labs": "vite build evaluations/react && vite build evaluations/solid",
     "browser": "playwright test",

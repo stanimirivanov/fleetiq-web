@@ -10,11 +10,12 @@ const sizes = [
 for (const [width, height] of sizes) {
   test('workspace ' + width + 'px', async ({ page }) => {
     await page.setViewportSize({ width, height });
+    await page.route('**/auth/session', (r) => r.fulfill({ status: 401 }));
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       'Connect to FleetIQ',
     );
-    await expect(page.getByText('Disconnected', { exact: true })).toBeVisible();
+    await expect(page.getByText('Signed out', { exact: true })).toBeVisible();
     await expect(page.locator('body')).not.toContainText('LOC-');
     const theme = page.getByRole('button', { name: 'Use dark theme' });
     await page.keyboard.press('Tab');

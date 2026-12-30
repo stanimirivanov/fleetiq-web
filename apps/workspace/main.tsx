@@ -1,8 +1,9 @@
 /** @jsxImportSource solid-js */
-import { createSignal, type JSX } from 'solid-js';
+import { createSignal, type JSX, Match, Show, Switch } from 'solid-js';
 import { render } from 'solid-js/web';
 import locomotive from './locomotive.svg';
 import './style.css';
+import { createSession, messages } from './session.ts';
 
 function preferred() {
   try {
@@ -70,6 +71,8 @@ function Welcome(props: { children: JSX.Element }) {
   );
 }
 function App() {
+  const session = createSession();
+  const phase = session.phase;
   return (
     <>
       <header>
@@ -86,18 +89,59 @@ function App() {
             </svg>
             FleetIQ
           </div>
-          <div class="status">Disconnected</div>
+          <div class="status" role="status">
+            {session.actor()?.actor_id ??
+              (phase() === 'anonymous' ? 'Signed out' : 'No session')}
+          </div>
           <Theme />
+          <Show when={session.actor()}>
+            <button type="button" onClick={session.logout}>
+              Sign out
+            </button>
+          </Show>
         </div>
       </header>
       <main class="wrap">
-        <Welcome>
-          <h1>Connect to FleetIQ</h1>
-          <p>
-            This workspace needs a FleetIQ connection to show your organizations
-            and equipment. No fleet data has been loaded.
-          </p>
-        </Welcome>
+        <Show
+          when={session.actor()}
+          keyed
+          fallback={
+            <Welcome>
+              <h1>{messages[phase()][0]}</h1>
+              <p>{messages[phase()][1]}</p>
+              <Switch>
+                <Match when={phase() === 'anonymous' || phase() === 'expired'}>
+                  <a class="action" href="/api/v1/auth/login">
+                    Sign in
+                  </a>
+                </Match>
+                <Match when={phase() === 'uncertain'}>
+                  <button type="button" class="action" onClick={session.logout}>
+                    Retry sign out
+                  </button>
+                </Match>
+                <Match when={phase() !== 'checking' && phase() !== 'ending'}>
+                  <button
+                    type="button"
+                    class="action"
+                    onClick={session.refresh}
+                  >
+                    Check again
+                  </button>
+                </Match>
+              </Switch>
+            </Welcome>
+          }
+        >
+          {(actor) => (
+            <Welcome>
+              <h1>Signed in</h1>
+              <p>
+                Session ends at {new Date(actor.expires_at_ms).toISOString()}.
+              </p>
+            </Welcome>
+          )}
+        </Show>
       </main>
     </>
   );
