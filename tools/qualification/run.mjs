@@ -112,29 +112,38 @@ try {
     createHash('sha256').update(readFileSync(binary)).digest('hex'),
   );
   stage = 'journey';
-  await exercise(browser, origin, () => {
-    stage = 'synthetic history';
-    docker(
-      [
-        'exec',
-        '-i',
-        name,
-        'psql',
-        '-X',
-        '-U',
-        'postgres',
-        '-v',
-        'ON_ERROR_STOP=1',
-      ],
-      {},
-      readFileSync(new URL('./traction.sql', import.meta.url)),
-    );
-    stage = 'current projection';
-    run(binary, ['rebuild-current'], {
-      env: { ...env, DATABASE_URL, FLEETIQ_PROJECTION_REBUILD_TENANT: 'north' },
-    });
-    stage = 'dashboard journey';
-  });
+  await exercise(
+    browser,
+    origin,
+    () => {
+      stage = 'synthetic history';
+      docker(
+        [
+          'exec',
+          '-i',
+          name,
+          'psql',
+          '-X',
+          '-U',
+          'postgres',
+          '-v',
+          'ON_ERROR_STOP=1',
+        ],
+        {},
+        readFileSync(new URL('./traction.sql', import.meta.url)),
+      );
+      stage = 'current projection';
+      run(binary, ['rebuild-current'], {
+        env: {
+          ...env,
+          DATABASE_URL,
+          FLEETIQ_PROJECTION_REBUILD_TENANT: 'north',
+        },
+      });
+      stage = 'dashboard journey';
+    },
+    process.argv.includes('--studio'),
+  );
   console.log('Qualification passed');
 } catch (error) {
   console.error(

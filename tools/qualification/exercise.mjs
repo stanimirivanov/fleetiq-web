@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { authority } from './issuer.mjs';
+import { qualifyStudio } from './studio.mjs';
 import { author, properties, verifyDashboard } from './traction.mjs';
 
 async function post(page, path, body) {
@@ -49,7 +50,7 @@ function grant(admin, id, kind, action, actor = 'viewer') {
     action,
   });
 }
-export async function exercise(browser, origin, project) {
+export async function exercise(browser, origin, project, studio) {
   const admin = await signIn(browser, origin, 'installer');
   console.log('Installer signed in via HTTPS.');
   await post(admin, 'admin/actors', {
@@ -91,6 +92,15 @@ export async function exercise(browser, origin, project) {
   await grant(admin, 'north', 'grant', 'dashboards.edit', 'installer');
   await grant(admin, 'north', 'grant', 'telemetry.read');
   project();
+  if (studio) {
+    await grant(admin, 'north', 'grant', 'dashboards.read', 'installer');
+    await grant(admin, 'north', 'grant', 'telemetry.read', 'installer');
+    return qualifyStudio(
+      admin,
+      () => signIn(browser, origin, 'viewer'),
+      (kind) => grant(admin, 'north', kind, 'dashboards.edit', 'installer'),
+    );
+  }
   await author(admin);
   const viewer = await signIn(browser, origin, 'viewer');
   const picker = viewer.getByLabel('Tenant', { exact: true });
