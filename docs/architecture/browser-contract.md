@@ -1,6 +1,6 @@
 # Browser contract
 
-Types and guards in [contract.ts](../../apps/workspace/contract.ts) are hand-derived from the [published platform contract](https://github.com/stanimirivanov/fleetiq-platform/blob/3add4368e06e542b9543d5a7c6af43ff5d14b676/contracts/http/dist/openapi.json). Run `node tools/check-contract.mjs /path/to/openapi.json` against that revision. The check fails on any changed bytes. Review changes, adapt guards and browser tests and update the pin together. Normal Web builds and tests require no checkout of other projects.
+Types and guards in [contract.ts](../../apps/workspace/contract.ts) are hand-derived from the [published platform contract](https://github.com/stanimirivanov/fleetiq-platform/blob/c031f3745d9d40e337ff213f26289d1757c670ec/contracts/http/dist/openapi.json). Run `node tools/check-contract.mjs /path/to/openapi.json` against that revision. The check fails on any changed bytes. Review changes, adapt guards and browser tests and update the pin together. Normal Web builds and tests require no checkout of other projects.
 
 Serve the Web root and the FleetIQ API on the same HTTPS origin. Forward the complete `/api/v1/` prefix without rewriting it. A top-level login navigation goes to the platform's fixed login path. Its registered callback returns to the origin root. The platform owns session cookies and identity mapping. A session read validates the actor and absolute expiry. A 401 offers sign-in. Malformed results, denied access and service errors clear the workspace. Client time enforces the display deadline. Server checks remain authoritative.
 
@@ -206,3 +206,46 @@ verified binding. Select a motor to inspect all its panels. Back to diagram
 restores the grid and keyboard focus. A selection change, binding replacement
 or interruption clears the drill-down. This local filter leaves saved panel
 focus, shared links and query bounds unchanged.
+
+## One-way Grafana layout export
+
+Install [Platform #843](https://github.com/stanimirivanov/fleetiq-platform/pull/843)
+before upgrading Studio. An authorized publisher's distributor can open
+**Review and publish** on an unchanged, published equipment revision,
+choose **Preview Grafana layout**, review the list and choose
+**Download Grafana JSON**. Both steps request `export_pinned` for the
+revision and digest. Current dashboard read and distribution grants are
+required. Each response must match the publisher, revision, exact file
+SHA-256 and portable schema. A conflict requires refreshing evidence.
+Closing the release or editing the draft cancels pending work.
+
+The separate file is a [Grafana Classic dashboard](https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/view-dashboard-json-model/)
+for offline review. It contains the public title, publisher, revision,
+source digest, role and signal requirements, labels, units and presentation.
+The digest identifies the source package. It does not sign the converted
+file. Review public content before transfer. Use **Export package** for
+FleetIQ installations, approvals, assignments and rollback.
+
+| FleetIQ | Grafana layout |
+| --- | --- |
+| Single value, trend, table | Stat, time series, table |
+| Gauge | Numeric range and absolute warning and critical bands |
+| Status, event timeline | Explicit text placeholder |
+| Position order, standard or wide width | New row per role, 12 or 24 grid columns |
+| Alerts, instructions, schematics, quality, evidence, navigation, personal and customer changes | Remain in FleetIQ |
+
+Roles describe template positions, including optional ones. Export never
+resolves physical equipment. Only plain labels, identifiers and units from
+the supported character set can be converted. Markup, variable expressions
+and unsupported punctuation block conversion. The original package is
+unaffected. Every layout starts with a visible disconnected notice. Signal
+panels have one hidden empty target because Grafana 13.4.1 can fill a missing
+target with random sample values. Keep the target disabled. There are no
+data queries, FleetIQ addresses, tokens, asset bindings or links. Never
+use this layout for operational decisions.
+
+The browser never contacts Grafana. No customer embedding, hosted login,
+reader or signed connector is enabled. Reverting Studio removes the
+download action. Delete imported copies separately. Revoking a permission
+prevents another download and cannot recall an offline file. See the
+[separate identity prerequisite](https://github.com/stanimirivanov/fleetiq-deploy/issues/240).

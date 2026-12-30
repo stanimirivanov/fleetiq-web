@@ -2,11 +2,11 @@ import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-// fleetiq-platform 3add4368e06e542b9543d5a7c6af43ff5d14b676 contracts/http/dist/openapi.json
+// fleetiq-platform c031f3745d9d40e337ff213f26289d1757c670ec contracts/http/dist/openapi.json
 const bytes = readFileSync(process.argv[2]);
 assert.equal(
   createHash('sha256').update(bytes).digest('hex'),
-  '777d1f4d4b94c7dd89b2fac54bb03fadd5758e48f834455aa6c0172d81eba0c5',
+  'e2393307d279e654bb0962eeed29041eb30548ecfbac805257590dc06c3b248d',
   'Review platform changes before repinning',
 );
 const { paths, components } = JSON.parse(bytes);
@@ -134,6 +134,7 @@ assert.deepEqual(
     'export',
     'review',
     'publish',
+    'export_pinned',
     'approve',
     'inspect',
     'install',
@@ -147,6 +148,12 @@ assert.deepEqual(
     'save_layout',
   ],
 );
+const pinned = schemas.DashboardPackageCommand.oneOf.find((c) =>
+  c.properties.action.enum.includes('export_pinned'),
+);
+assert.deepEqual(pinned.required, ['action', 'revision', 'digest']);
+assert.equal(pinned.additionalProperties, false);
+assert.equal(pinned.properties.digest.pattern, '^[0-9a-f]{64}$');
 assert.equal(schemas.DashboardPackageResult.oneOf.length, 7);
 
 assert.deepEqual(schemas.DashboardPackageResult.oneOf.at(-1).required, [

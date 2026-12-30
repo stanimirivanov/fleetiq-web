@@ -940,3 +940,103 @@ test('detach copies the active customer layout into an unsaved draft only', asyn
   await expect(page.getByText(/Detached copy/)).toBeVisible();
   expect(writes).toBe(0);
 });
+
+test('Grafana preview and download each authorize the published revision and never export an edited draft', async ({
+  page,
+}) => {
+  await page.route(path, (r) => r.fulfill({ json: saved(portable, 2) }));
+  let pinned = 0;
+  await page.route(path + '/packages', (r) => {
+    const cmd = r.request().postDataJSON();
+    if (cmd.action === 'status') return r.fulfill({ json: published });
+    expect(cmd).toEqual({ action: 'export_pinned', revision: 2, digest });
+    pinned++;
+    return r.fulfill({ json: { file, digest, publisher: 'rail' } });
+  });
+  await open(page, [...all, 'dashboards.distribute']);
+  await page.getByText('Review and publish', { exact: true }).click();
+  const preview = page.getByRole('button', { name: 'Preview Grafana layout' });
+  const download = page.getByRole('button', { name: 'Download Grafana JSON' });
+  await expect(download).toHaveCount(0);
+  await preview.focus();
+  await page.keyboard.press('Enter');
+  const region = page.getByRole('region', { name: 'Grafana layout' });
+  await expect(region).toContainText('No telemetry connection');
+  await expect(region).toContainText('motor.1 · Supply voltage (volt)');
+  expect(pinned).toBe(1);
+  if (process.env.CAPTURE)
+    await region.screenshot({ path: process.env.CAPTURE + '/grafana.png' });
+  const event = page.waitForEvent('download');
+  await download.click();
+  const result = await event;
+  expect(result.suggestedFilename()).toBe('rail-traction-r2-grafana.json');
+  expect(pinned).toBe(2);
+  const json = JSON.parse(await readFile(await result.path(), 'utf8'));
+  expect(json.description).toContain(digest);
+  expect(json.panels).toMatchObject([
+    { type: 'text', title: 'Layout only · No telemetry connection' },
+    { type: 'stat', targets: [{ refId: 'A', hide: true }] },
+  ]);
+  expect(JSON.stringify(json)).not.toMatch(
+    /loco-417|north|reviewer|builder|actor_id|binding_id|https?:/,
+  );
+  await page.getByLabel('Dashboard title').fill('Edited');
+  await expect(region).toHaveCount(0);
+  await expect(preview).toHaveCount(0);
+});
+test('Grafana download rejects changed release bytes, conflicts and revoked rights', async ({
+  page,
+}) => {
+  await page.route(path, (r) => r.fulfill({ json: saved(portable, 2) }));
+  let attempts = 0;
+  await page.route(path + '/packages', (r) => {
+    const cmd = r.request().postDataJSON();
+    if (cmd.action === 'status') return r.fulfill({ json: published });
+    expect(cmd.action).toBe('export_pinned');
+    attempts++;
+    if (attempts === 3) return r.fulfill({ status: 409 });
+    if (attempts === 5) return r.fulfill({ status: 403 });
+    return r.fulfill({
+      json: {
+        file: attempts === 2 ? file + ' ' : file,
+        digest,
+        publisher: 'rail',
+      },
+    });
+  });
+  const downloads: string[] = [];
+  page.on('download', (d) => downloads.push(d.suggestedFilename()));
+  await open(page, [...all, 'dashboards.distribute']);
+  await page.getByText('Review and publish', { exact: true }).click();
+  const preview = page.getByRole('button', { name: 'Preview Grafana layout' });
+  const download = page.getByRole('button', { name: 'Download Grafana JSON' });
+  await preview.click();
+  await download.click();
+  await expect(
+    page.getByText(/Could not verify release evidence/),
+  ).toBeVisible();
+  await expect(download).toHaveCount(0);
+  await page.getByText('Refresh evidence').click();
+  await preview.click();
+  await expect(
+    page.getByText(/Refresh evidence/).filter({ hasText: /changed/ }),
+  ).toBeVisible();
+  await page.getByText('Refresh evidence', { exact: true }).click();
+  await preview.click();
+  await download.click();
+  await expect(page.getByText(/Access denied/)).toBeVisible();
+  await expect(download).toHaveCount(0);
+  expect(downloads).toEqual([]);
+});
+test('published dashboard readers without distribution never see the Grafana export', async ({
+  page,
+}) => {
+  await page.route(path, (r) => r.fulfill({ json: saved(portable, 2) }));
+  await page.route(path + '/packages', (r) => r.fulfill({ json: published }));
+  await open(page, [...all, 'dashboards.review']);
+  await page.getByText('Review and publish', { exact: true }).click();
+  await expect(
+    page.getByText(/Export requires dashboard distribution/),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: /Grafana/ })).toHaveCount(0);
+});

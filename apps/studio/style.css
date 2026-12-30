@@ -447,3 +447,46 @@
 .customer small {
   color: var(--muted);
 }
+
+.grafana-layout {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.grafana-layout .row:first-child span {
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--wash);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.grafana-layout ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 18rem;
+  overflow: auto;
+}
+.grafana-layout li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.grafana-layout b {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.grafana-layout .action {
+  margin-top: 0;
+}
