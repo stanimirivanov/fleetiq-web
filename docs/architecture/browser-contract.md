@@ -1,6 +1,6 @@
 # Browser contract
 
-Types and guards in [contract.ts](../../apps/workspace/contract.ts) are hand-derived from the [published platform contract](https://github.com/stanimirivanov/fleetiq-platform/blob/ce01e285d7d92bb35c14709090cc7aa39c62314b/contracts/http/dist/openapi.json). Run `node tools/check-contract.mjs /path/to/openapi.json` against that revision. The check fails on any changed bytes. Review changes, adapt guards and browser tests and update the pin together. Normal Web builds and tests require no checkout of other projects.
+Types and guards in [contract.ts](../../apps/workspace/contract.ts) are hand-derived from the [published platform contract](https://github.com/stanimirivanov/fleetiq-platform/blob/786275580454ed45adc1f6225a1d667755ddb3d1/contracts/http/dist/openapi.json). Run `node tools/check-contract.mjs /path/to/openapi.json` against that revision. The check fails on any changed bytes. Review changes, adapt guards and browser tests and update the pin together. Normal Web builds and tests require no checkout of other projects.
 
 Serve the Web root and the FleetIQ API on the same HTTPS origin. Forward the complete `/api/v1/` prefix without rewriting it. A top-level login navigation goes to the platform's fixed login path. Its registered callback returns to the origin root. The platform owns session cookies and identity mapping. A session read validates the actor and absolute expiry. A 401 offers sign-in. Malformed results, denied access and service errors clear the workspace. Client time enforces the display deadline. Server checks remain authoritative.
 
@@ -105,3 +105,11 @@ intersection of installation and binding intervals. The server filters before
 aggregation. Web withholds mismatched readings, labels clipped columns and
 shows the predecessor only when adjacency is established. Select an earlier
 interval to inspect the preceding motor. No column merges two installations.
+
+## Dashboard catalogue
+
+The browser accepts schema 4 only over a closed responsive or portable layout. Each ordered presentation follows its binding through edits and role expansion. Studio and Workspace use the same coordinated reader. Unconfigured layouts retain the existing snapshot path. Instructions are text. The alert switch selects a separate authorized list.
+
+Live shows a committed sample. Pause for a shared UTC range and move the time slider to inspect each chart's bucket. Zoom centers on the cursor when set. Blank columns contain no good samples. Numeric coordinates approximate the display only. Gauge classifications compare exact input against whole-unit display boundaries. The latest value stays labeled separately from the cursor. The table and timeline page through the newest eight exact changes returned per signal. Narrow the window for more. A busy millisecond can exceed that limit. Never infer an absence of other interpretations.
+
+Roll out platform migration 0081 and compatible readers before saving catalogue revisions. Leave the compatible reader in service if authoring is disabled.

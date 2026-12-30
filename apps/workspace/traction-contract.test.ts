@@ -113,3 +113,39 @@ test('equipment templates pin every position and signal and limit expansion', ()
   ])
     expect(valid(invalid)).toBe(false);
 });
+
+test('closed presentation matches layout and validates all display bands', () => {
+  const layout = {
+    schema_version: 2,
+    title: 'Test',
+    panels: [{ label: 'Winding', property_id: 'a', version: 1, width: 'wide' }],
+  };
+  const gauge = { type: 'gauge', min: -50, max: 100, warning: 0, critical: 90 };
+  const catalogue = {
+    schema_version: 4,
+    layout,
+    instructions: '',
+    alerts: false,
+    views: [gauge],
+  };
+  const valid = (changes: object) =>
+    isDashboard({
+      dashboard_id: 'traction',
+      revision: 1,
+      actor_id: 'A',
+      recorded_at_ms: 0,
+      definition: { ...catalogue, ...changes },
+    });
+  expect(valid({})).toBe(true);
+  for (const bad of [
+    { layout: catalogue },
+    { views: [] },
+    { views: [{ type: 'value', command: 'run' }] },
+    { alerts: 1 },
+    { instructions: 'a\nb' },
+    { views: [{ ...gauge, critical: 0 }] },
+    { views: [{ ...gauge, warning: 3.5 }] },
+    { views: [{ ...gauge, max: 2147483648 }] },
+  ])
+    expect(valid(bad)).toBe(false);
+});

@@ -1,8 +1,7 @@
 import { createSignal, onCleanup, onMount } from 'solid-js';
 import type { Asset } from './contract.ts';
 import {
-  type Dashboard,
-  isDashboard,
+  dashboard,
   type Panel,
   segment,
   snapshot,
@@ -24,7 +23,7 @@ type Result = Data | string;
 const key = (panel: Panel) =>
   JSON.stringify([panel.property_id, panel.version]);
 export function createTraction(scope: Scope) {
-  const [document, setDocument] = createSignal<Dashboard>();
+  const [document, setDocument] = createSignal<ReturnType<typeof dashboard>>();
   const [message, setMessage] = createSignal('Loading dashboard…');
   let controller: AbortController | undefined;
   function clear() {
@@ -45,9 +44,9 @@ export function createTraction(scope: Scope) {
     if (response.code === 403) return scope.denied();
     if (response.code === 404) return setMessage('No saved traction dashboard');
     if (response.code !== 200) return setMessage('Dashboard unavailable');
-    if (!isDashboard(response.value))
-      return setMessage('Incompatible dashboard response');
-    const doc = response.value;
+    const doc = dashboard(response.value);
+    if (!doc) return setMessage('Incompatible dashboard response');
+
     setDocument(doc);
     if (!scope.telemetry && doc.definition.schema_version !== 3) {
       setMessage('Telemetry access required');

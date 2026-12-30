@@ -34,7 +34,7 @@ export interface Dashboard {
   revision: number;
   actor_id: string;
   recorded_at_ms: number;
-  definition: Definition;
+  definition: Definition | Catalogue;
 }
 
 export function record(
@@ -84,7 +84,89 @@ export function isDashboard(v: unknown): v is Dashboard {
     !Number.isSafeInteger(v.recorded_at_ms)
   )
     return false;
-  return isDefinition(v.definition);
+  return isDefinition(v.definition) || isCatalogue(v.definition);
+}
+export const names = {
+  value: 'Single value',
+  time_series: 'Time series',
+  gauge: 'Gauge',
+  status: 'Status',
+  table: 'Table',
+  timeline: 'Event timeline',
+};
+export type Gauge = {
+  type: 'gauge';
+  min: number;
+  warning: number;
+  critical: number;
+  max: number;
+};
+export type View = Gauge | { type: Exclude<keyof typeof names, 'gauge'> };
+export type Catalogue = {
+  schema_version: 4;
+  layout: Definition;
+  views: View[];
+  instructions: string;
+  alerts: boolean;
+};
+function view(v: unknown, panel: Panel | undefined): v is View {
+  if (
+    !panel ||
+    (!record(v, 1) && !record(v, 5)) ||
+    typeof v.type !== 'string' ||
+    !Object.hasOwn(names, v.type)
+  )
+    return false;
+  if (
+    (v.type === 'time_series' || v.type === 'gauge') &&
+    'kind' in panel &&
+    panel.kind !== 'integer' &&
+    panel.kind !== 'decimal'
+  )
+    return false;
+  if (v.type !== 'gauge') return record(v, 1);
+  if (!record(v, 5)) return false;
+  const { min, warning, critical, max } = v;
+  const band = (n: unknown): n is number =>
+    typeof n === 'number' &&
+    Number.isInteger(n) &&
+    n >= -2147483648 &&
+    n <= 2147483647;
+  return (
+    band(min) &&
+    band(warning) &&
+    band(critical) &&
+    band(max) &&
+    min < warning &&
+    warning < critical &&
+    critical < max
+  );
+}
+export function isCatalogue(v: unknown): v is Catalogue {
+  if (
+    !record(v, 5) ||
+    v.schema_version !== 4 ||
+    typeof v.alerts !== 'boolean' ||
+    (v.instructions !== '' && !text(v.instructions))
+  )
+    return false;
+  const layout = v.layout;
+  return (
+    isDefinition(layout) &&
+    layout.schema_version !== 1 &&
+    Array.isArray(v.views) &&
+    v.views.length === layout.panels.length &&
+    v.views.every((x, i) => view(x, layout.panels[i]))
+  );
+}
+export function dashboard(v: unknown) {
+  if (!isDashboard(v)) return;
+  const d = v.definition;
+  return {
+    revision: v.revision,
+    definition: d.schema_version === 4 ? d.layout : d,
+    catalogue: d.schema_version === 4 ? d : undefined,
+  };
 }
 function typeRef(x: unknown) {
   return record(x, 2) && segment(x.id) && version(x.version);

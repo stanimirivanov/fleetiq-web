@@ -3,8 +3,10 @@ import { createSignal, For, Index, Show } from 'solid-js';
 import { type Cell, key, type Series } from './frames.ts';
 import { createMonitor, type Range } from './monitor-state.ts';
 import { Reading } from './reading.tsx';
+import type { Catalogue, View } from './traction-contract.ts';
 import { type Definition, instant } from './traction-contract.ts';
 import type { Scope } from './traction-controller.ts';
+import { Visual } from './visuals.tsx';
 import './monitor.css';
 
 type Monitor = ReturnType<typeof createMonitor>;
@@ -222,13 +224,24 @@ function Evidence(props: {
     </>
   );
 }
-function Instrument(props: { cell: Cell; monitor: Monitor; series: Series }) {
+function Instrument(props: {
+  view: View | undefined;
+  cell: Cell;
+  monitor: Monitor;
+  series: Series;
+}) {
   const s = () => props.series;
   const m = props.monitor;
   return (
     <>
       <Show when={s().filtered}>
         <p>{s().filtered} outside verified attribution</p>
+      </Show>
+      <Show when={s().samples > s().readings.length}>
+        <p class="missing">
+          Showing newest {s().readings.length} of {s().samples} exact readings.
+          Narrow the interval for more.
+        </p>
       </Show>
       <Show when={s().coverage === 'partial'}>
         <p class="missing">
@@ -253,6 +266,9 @@ function Instrument(props: { cell: Cell; monitor: Monitor; series: Series }) {
       >
         {(reading) => (
           <>
+            <Show when={props.view}>
+              {(v) => <Visual series={s()} view={v()} monitor={m} />}
+            </Show>
             <Reading
               data={{
                 reading: reading(),
@@ -276,6 +292,7 @@ function Instrument(props: { cell: Cell; monitor: Monitor; series: Series }) {
 export function CoordinatedView(props: {
   scope: Scope;
   definition: Definition;
+  catalogue?: Catalogue | undefined;
   close: () => void;
 }) {
   let root!: HTMLElement;
@@ -287,6 +304,22 @@ export function CoordinatedView(props: {
   return (
     <section ref={root} aria-label="Telemetry monitor">
       <Controls monitor={m} close={props.close} />
+      <Show when={props.catalogue?.instructions}>
+        {(msg) => (
+          <aside class="instructions">
+            <b>Instructions</b>
+            <p>{msg()}</p>
+          </aside>
+        )}
+      </Show>
+      <Show when={m.cursor() !== undefined}>
+        <p class="cutoff">
+          Review time · {utc(m.cursor() ?? 0)}{' '}
+          <button type="button" onClick={() => m.pointAt(undefined)}>
+            Clear cursor
+          </button>
+        </p>
+      </Show>
       <Show when={m.selection()?.point}>
         {(p) => (
           <p class="cutoff">
@@ -334,7 +367,18 @@ export function CoordinatedView(props: {
                   </Show>
                   <Show when={m.series(cell())}>
                     {(series) => (
-                      <Instrument cell={cell()} monitor={m} series={series()} />
+                      <Instrument
+                        view={
+                          props.catalogue?.views[
+                            props.definition.panels.findIndex(
+                              (p) => p === cell().panel,
+                            )
+                          ]
+                        }
+                        cell={cell()}
+                        monitor={m}
+                        series={series()}
+                      />
                     )}
                   </Show>
                 </article>

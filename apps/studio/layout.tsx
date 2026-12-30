@@ -1,6 +1,6 @@
 /** @jsxImportSource solid-js */
 import { createSignal, For, Index, Show } from 'solid-js';
-import { text } from '../workspace/traction-contract.ts';
+import { names, text, type View } from '../workspace/traction-contract.ts';
 import type { Draft, Property } from './document.ts';
 import { SignalFields } from './requirements.tsx';
 export function Layout(props: { draft: Draft; signals: Property[] }) {
@@ -163,26 +163,106 @@ export function Layout(props: { draft: Draft; signals: Property[] }) {
                       change={(value) => d.change(i, value)}
                     />
                   </Show>
-                  <label>
-                    Width
-                    <select
-                      aria-label={title + ' width'}
-                      disabled={d.locked()}
-                      value={panel().width}
-                      onChange={(e) =>
-                        d.change(i, {
-                          ...panel(),
-                          width:
-                            e.currentTarget.value === 'wide'
-                              ? 'wide'
-                              : 'standard',
-                        })
-                      }
-                    >
-                      <option value="standard">Standard</option>
-                      <option value="wide">Wide · full row</option>
-                    </select>
-                  </label>
+                  <div class="view-fields">
+                    <label>
+                      Width
+                      <select
+                        aria-label={title + ' width'}
+                        disabled={d.locked()}
+                        value={panel().width}
+                        onChange={(e) =>
+                          d.change(i, {
+                            ...panel(),
+                            width:
+                              e.currentTarget.value === 'wide'
+                                ? 'wide'
+                                : 'standard',
+                          })
+                        }
+                      >
+                        <option value="standard">Standard</option>
+                        <option value="wide">Wide · full row</option>
+                      </select>
+                    </label>
+                    <label>
+                      View
+                      <select
+                        aria-label={title + ' view'}
+                        disabled={d.locked()}
+                        value={panel().view?.type ?? 'value'}
+                        onChange={(e) => {
+                          const type = e.currentTarget.value as View['type'];
+                          d.change(i, {
+                            ...panel(),
+                            view:
+                              type === 'gauge'
+                                ? {
+                                    type,
+                                    min: 0,
+                                    warning: 70,
+                                    critical: 90,
+                                    max: 100,
+                                  }
+                                : { type },
+                          });
+                        }}
+                      >
+                        <For each={Object.entries(names)}>
+                          {([type, name]) => (
+                            <option
+                              value={type}
+                              selected={
+                                type === (panel().view?.type ?? 'value')
+                              }
+                            >
+                              {name}
+                            </option>
+                          )}
+                        </For>
+                      </select>
+                    </label>
+                  </div>
+                  <Show when={panel().view?.type === 'gauge'}>
+                    <fieldset class="bands">
+                      <legend>Display bands · signal units</legend>
+                      <For
+                        each={['min', 'warning', 'critical', 'max'] as const}
+                      >
+                        {(field) => {
+                          const number = () => {
+                            const v = panel().view;
+                            return v?.type === 'gauge' &&
+                              Number.isFinite(v[field])
+                              ? v[field]
+                              : '';
+                          };
+                          return (
+                            <label>
+                              {field}
+                              <input
+                                type="number"
+                                step="1"
+                                disabled={d.locked()}
+                                aria-label={title + ' ' + field}
+                                value={number()}
+                                onInput={(e) => {
+                                  const view = panel().view;
+                                  if (view?.type === 'gauge')
+                                    d.change(i, {
+                                      ...panel(),
+                                      view: {
+                                        ...view,
+                                        [field]: e.currentTarget.valueAsNumber,
+                                      },
+                                    });
+                                }}
+                              />
+                            </label>
+                          );
+                        }}
+                      </For>
+                    </fieldset>
+                  </Show>
                   <div class="row tile-footer">
                     <button
                       type="button"

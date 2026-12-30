@@ -51,7 +51,7 @@ export function Traction(props: Scope & { close: () => void }) {
         <Show when={board.document()} keyed>
           {(doc) => (
             <Show
-              when={monitor()}
+              when={monitor() || (!!doc.catalogue && props.telemetry)}
               fallback={
                 <>
                   <Show when={props.telemetry}>
@@ -73,7 +73,10 @@ export function Traction(props: Scope & { close: () => void }) {
               <CoordinatedView
                 scope={props}
                 definition={doc.definition}
-                close={() => setMonitor(false)}
+                catalogue={doc.catalogue}
+                close={() =>
+                  doc.catalogue ? props.close() : setMonitor(false)
+                }
               />
             </Show>
           )}

@@ -19,6 +19,7 @@ export function createMonitor(
   definition: Definition,
   width: () => number,
 ) {
+  const [cursor, pointAt] = createSignal<number>();
   const [range, setRange] = createSignal<Range>();
   const [frame, setFrame] = createSignal<ReturnType<typeof decode>>();
   const [status, setStatus] = createSignal('Connecting');
@@ -133,6 +134,7 @@ export function createMonitor(
     recorded = Date.now();
     batch(() => {
       clear();
+      pointAt(undefined);
       setRange(next);
       setStatus('Connecting');
     });
@@ -144,11 +146,19 @@ export function createMonitor(
   }
   function zoom() {
     const r = range();
-    if (r)
-      select({
-        start: r.start + Math.floor((r.end - r.start) / 2),
-        end: r.end,
-      });
+    if (r) {
+      const pin = cursor();
+      const width = Math.ceil((r.end - r.start) / 2);
+      const start =
+        pin === undefined
+          ? r.end - width
+          : Math.max(
+              r.start,
+              Math.min(pin - Math.floor(width / 2), r.end - width),
+            );
+      select({ start, end: start + width });
+      pointAt(pin);
+    }
   }
   onMount(() => {
     document.addEventListener('visibilitychange', refresh);
@@ -162,6 +172,8 @@ export function createMonitor(
     window.removeEventListener('online', refresh);
   });
   return {
+    cursor,
+    pointAt,
     status,
     selection,
     range,

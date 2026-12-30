@@ -83,3 +83,99 @@
   max-width: none;
   margin: 8px 0;
 }
+.instructions {
+  background: var(--wash);
+  padding: 14px 18px;
+  border-left: 4px solid var(--accent);
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.view-name,
+.condition {
+  color: var(--accent);
+  font-weight: 650;
+  margin: 1em 0;
+}
+.view-name {
+  font-size: 0.88rem;
+}
+.trace,
+.labels,
+.events,
+.scale {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin: 14px 0;
+}
+.trace svg {
+  display: block;
+  width: 100%;
+  color: var(--accent);
+  background:
+    repeating-linear-gradient(0deg, var(--line) 0 1px, transparent 1px 25%),
+    var(--bg);
+  border-radius: 6px;
+}
+.trace input {
+  width: 100%;
+  accent-color: var(--button);
+  margin: 0;
+  cursor: crosshair;
+}
+.labels {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.scale strong,
+.events b {
+  color: var(--text);
+}
+.track {
+  height: 14px;
+  border-radius: 7px;
+  position: relative;
+  margin: 14px 4px;
+}
+.track i {
+  width: 4px;
+  height: 24px;
+  background: var(--text);
+  border-radius: 2px;
+  position: absolute;
+  top: -5px;
+  transform: translateX(-50%);
+  outline: 2px solid var(--paper);
+}
+.events table {
+  width: 100%;
+  text-align: left;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.events td,
+.events th {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.events .row {
+  margin-top: 12px;
+}
+.events ol {
+  list-style: none;
+  padding-left: 1rem;
+  border-left: 2px solid var(--accent);
+}
+.events li + li {
+  margin-top: 0.75rem;
+}
+
+.events th:last-child {
+  width: 26%;
+}
+.trace b {
+  display: block;
+  margin: 8px 0;
+}

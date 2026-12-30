@@ -1,22 +1,25 @@
 import { createSignal, onCleanup } from 'solid-js';
 import type { EditorScope } from '../workspace/equipment.tsx';
 import {
-  isDashboard,
+  isCatalogue,
   isDefinition,
   isTemplate,
   type Panel,
+  dashboard as parse,
   type Requirement,
   segment,
   type Template,
   text,
+  type View,
   version,
 } from '../workspace/traction-contract.ts';
 import { motorTemplate } from './synthetic.ts';
 
 export type Property = { id: string; version: number };
-export type Binding = Panel & { width: 'wide' | 'standard' } & Partial<
-    Pick<Requirement, 'kind' | 'required' | 'unit'>
-  >;
+export type Binding = Panel & {
+  view?: View;
+  width: 'wide' | 'standard';
+} & Partial<Pick<Requirement, 'kind' | 'required' | 'unit'>>;
 export type Equipment = Pick<
   Template,
   'root_type' | 'component_type' | 'roles'
@@ -29,6 +32,8 @@ function requirements({
   return { root_type, component_type, roles };
 }
 export type Loaded = {
+  instructions: string;
+  alerts: boolean;
   revision: number;
   title: string;
   panels: Binding[];
@@ -78,11 +83,11 @@ export async function load(
     scope.denied();
     return;
   }
-  if (doc.code !== 404 && (doc.code !== 200 || !isDashboard(doc.value)))
-    return 'Could not open the saved draft.';
+  const saved = doc.code === 200 ? parse(doc.value) : undefined;
+  if (doc.code !== 404 && !saved) return 'Could not open the saved draft.';
   if (doc.code === 404 && !scope.create)
     return 'No saved dashboard. Creation access is required.';
-  const saved = doc.code === 200 && isDashboard(doc.value) ? doc.value : null;
+
   const equipment = await scope.read(
     tenant(scope) +
       '/asset-types/' +
@@ -107,10 +112,13 @@ export async function load(
   )
     return 'Could not verify the equipment signals.';
   return {
+    instructions: saved?.catalogue?.instructions ?? '',
+    alerts: saved?.catalogue?.alerts ?? false,
     revision: saved?.revision ?? 0,
     title: saved?.definition.title ?? 'Traction monitoring',
     panels:
-      saved?.definition.panels.map((p) => ({
+      saved?.definition.panels.map((p, i) => ({
+        ...(saved.catalogue ? { view: saved.catalogue.views[i] as View } : {}),
         ...p,
         width: p.width ?? 'standard',
       })) ?? [],
@@ -185,6 +193,8 @@ async function save(
 
 export function createDraft(scope: EditorScope, base: Loaded) {
   const [revision, setRevision] = createSignal(base.revision);
+  const [instructions, instruct] = createSignal(base.instructions);
+  const [alerts, include] = createSignal(base.alerts);
   const [title, setTitle] = createSignal(base.title);
   const [equipment, configure] = createSignal(base.equipment);
   const [panels, setPanels] = createSignal(base.panels);
@@ -198,13 +208,27 @@ export function createDraft(scope: EditorScope, base: Loaded) {
     schema_version: equipment() ? 3 : 2,
     title: title(),
     ...equipment(),
-    panels: panels(),
+    panels: panels().map(({ view: _view, ...p }) => p),
   });
   const template = () => {
     const doc = definition();
     return isTemplate(doc) ? doc : undefined;
   };
-  const json = () => JSON.stringify(definition());
+  const settings = () =>
+    instructions() || alerts() || panels().some((p) => p.view)
+      ? {
+          schema_version: 4,
+          layout: definition(),
+          views: panels().map((p) => p.view ?? { type: 'value' }),
+          instructions: instructions(),
+          alerts: alerts(),
+        }
+      : undefined;
+  const catalogue = () => {
+    const v = settings();
+    return isCatalogue(v) ? v : undefined;
+  };
+  const json = () => JSON.stringify(settings() ?? definition());
   const [original, remember] = createSignal(json());
   const dirty = () => original() !== json();
   const authorized = () => (revision() === 0 ? scope.create : scope.edit);
@@ -238,6 +262,10 @@ export function createDraft(scope: EditorScope, base: Loaded) {
     }
     if (!isDefinition(definition()))
       return 'Check panel labels and signals. Labels need 1–128 characters without surrounding spaces.';
+    if (instructions() && !text(instructions()))
+      return 'Use up to 128 characters without surrounding spaces for instructions.';
+    if (settings() && !catalogue())
+      return 'Use numeric signals for charts and gauges. Enter increasing whole numbers for minimum, warning, critical and maximum.';
     if (new TextEncoder().encode(json()).length > 32768)
       return 'Shorten the labels to fit the 32 KiB limit.';
     return '';
@@ -338,7 +366,8 @@ export function createDraft(scope: EditorScope, base: Loaded) {
     if (locked() || !equipment()) return;
     configure(undefined);
     setPanels(
-      panels().map(({ label, property_id, version, width }) => ({
+      panels().map(({ label, property_id, version, width, view }) => ({
+        ...(view ? { view } : {}),
         label,
         property_id,
         version,
@@ -350,6 +379,11 @@ export function createDraft(scope: EditorScope, base: Loaded) {
     );
   }
   return {
+    catalogue,
+    instructions,
+    instruct,
+    alerts,
+    include,
     equipment,
     template,
     repeat,
