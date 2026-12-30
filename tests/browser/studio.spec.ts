@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
 
 test.use({ baseURL: 'http://127.0.0.1:45263' });
@@ -545,4 +547,151 @@ test('catalogue settings follow reordered signals and survive save and reopen', 
     .click();
   await expect(page.getByLabel('Panel 2 warning')).toHaveValue('75');
   await expect(page.getByLabel('Include alert list')).toBeChecked();
+});
+
+const portable = {
+  schema_version: 3,
+  title: 'Motor supply',
+  root_type: { id: 'vehicle', version: 1 },
+  component_type: { id: 'motor', version: 2 },
+  roles: [{ id: 'motor.1', version: 1, required: true }],
+  panels: [{ ...first, kind: 'integer', unit: 'volt', required: true }],
+};
+const manifest = {
+  format: 1,
+  dashboard_id: 'traction',
+  publisher: 'rail',
+  revision: 2,
+  definition: portable,
+};
+const file = JSON.stringify(manifest);
+const digest = createHash('sha256').update(file).digest('hex');
+const status = {
+  revision: 2,
+  author: 'builder',
+  created_at_ms: 1791277200000,
+  reviewer: null,
+  reviewed_at_ms: null,
+  note: null,
+  publisher: null,
+  digest: null,
+  published_by: null,
+  published_at_ms: null,
+};
+const approved = {
+  ...status,
+  reviewer: 'specialist',
+  reviewed_at_ms: 1791277201000,
+  note: 'Updated limits',
+  publisher: 'rail',
+  digest,
+};
+const published = {
+  ...approved,
+  published_by: 'builder',
+  published_at_ms: 1791277202000,
+};
+
+test('review a saved template and distribute the exact published bytes without telemetry', async ({
+  page,
+}) => {
+  await page.route(path, (r) => r.fulfill({ json: saved(portable, 2) }));
+  let conflict = true;
+  await page.route(path + '/packages', (r) => {
+    const req = r.request();
+    expect(req.method()).toBe('POST');
+    expect(req.headers()['x-fleetiq-csrf']).toBe('1');
+    const cmd = req.postDataJSON();
+    expect(cmd.revision).toBe(2);
+    if (cmd.action === 'review') {
+      expect(cmd).toEqual({
+        action: 'review',
+        revision: 2,
+        publisher: 'rail',
+        note: 'Updated limits',
+      });
+      return r.fulfill({ json: approved });
+    }
+    if (cmd.action === 'publish') {
+      expect(cmd.digest).toBe(digest);
+      if (conflict) {
+        conflict = false;
+        return r.fulfill({ status: 409 });
+      }
+      return r.fulfill({ json: published });
+    }
+    if (cmd.action === 'export')
+      return r.fulfill({ json: { file, digest, publisher: 'rail' } });
+    return r.fulfill({ json: conflict ? status : approved });
+  });
+  await open(page, [
+    'metadata.read',
+    'dashboards.read',
+    'dashboards.review',
+    'dashboards.publish',
+    'dashboards.distribute',
+  ]);
+  await page.getByText('Review and publish', { exact: true }).click();
+  await expect(page.getByText('By builder', { exact: false })).toBeVisible();
+  await expect(
+    page.getByText('motor.1 v1 · required', { exact: false }),
+  ).toBeVisible();
+  await page.getByLabel('Public publisher').fill('rail');
+  await page.getByLabel('Change note').fill('Updated limits');
+  const review = page.getByRole('button', { name: 'Approve revision' });
+  await expect(review).toBeDisabled();
+  await page.getByLabel(/I verified the template/).check();
+  await review.click();
+  const publish = page.getByRole('button', { name: 'Publish revision' });
+  await publish.click();
+  await expect(page.getByText(/Review or release conflict/)).toBeVisible();
+  await page.getByRole('button', { name: 'Refresh evidence' }).click();
+  await publish.click();
+  if (process.env.CAPTURE)
+    await page
+      .locator('.package')
+      .screenshot({ path: process.env.CAPTURE + '/release.png' });
+  const event = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export package' }).click();
+  expect(await readFile(await (await event).path(), 'utf8')).toBe(file);
+  await expect(page.getByText(digest, { exact: true })).toBeVisible();
+});
+
+test('release evidence cannot outlive a draft change', async ({ page }) => {
+  await page.route(path, (r) => r.fulfill({ json: saved(portable, 2) }));
+  await page.route(path + '/packages', (r) => r.fulfill({ json: published }));
+  await open(page, [...all, 'dashboards.distribute']);
+  await page.getByText('Review and publish', { exact: true }).click();
+  await expect(page.getByText(digest)).toBeVisible();
+  await page.getByLabel('Dashboard title').fill('New name');
+  await expect(page.getByText(digest)).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Export package' }),
+  ).toHaveCount(0);
+});
+
+test('block altered exports and clear evidence on revoked distribution access', async ({
+  page,
+}) => {
+  await page.route(path, (r) => r.fulfill({ json: saved(portable, 2) }));
+  let deny = false;
+  await page.route(path + '/packages', (r) => {
+    if (deny) return r.fulfill({ status: 403 });
+    if (r.request().postDataJSON().action === 'status')
+      return r.fulfill({ json: published });
+    deny = true;
+    return r.fulfill({ json: { file: file + ' ', digest, publisher: 'rail' } });
+  });
+  const downloads: string[] = [];
+  page.on('download', (d) => downloads.push(d.suggestedFilename()));
+  await open(page, [...all, 'dashboards.distribute']);
+  await page.getByText('Review and publish', { exact: true }).click();
+  await page.getByRole('button', { name: 'Export package' }).click();
+  await expect(
+    page.getByText(/Could not verify release evidence/),
+  ).toBeVisible();
+  expect(downloads).toEqual([]);
+  await page.getByRole('button', { name: 'Refresh evidence' }).click();
+  await expect(page.getByText(/Access denied/)).toBeVisible();
+  await expect(page.getByText(digest)).toHaveCount(0);
 });

@@ -2,11 +2,11 @@ import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-// fleetiq-platform 786275580454ed45adc1f6225a1d667755ddb3d1 contracts/http/dist/openapi.json
+// fleetiq-platform 6f00a79c53ce24b63d8d06752d42a6c91e29b2f7 contracts/http/dist/openapi.json
 const bytes = readFileSync(process.argv[2]);
 assert.equal(
   createHash('sha256').update(bytes).digest('hex'),
-  '07d3996a6c25e652babbcca886748efe5dd02702c35b37d2ede5aea7b213f85d',
+  'a034fbb070a414657f7896dd47c7043ca854e81786d76e6083bec3e8f41c4734',
   'Review platform changes before repinning',
 );
 const { paths, components } = JSON.parse(bytes);
@@ -100,11 +100,51 @@ assert.deepEqual(schemas.DashboardPanelV2.properties.width.enum, [
   'wide',
 ]);
 assert.equal(schemas.CurrentPropertySnapshot.properties.items.maxItems, 1);
-assert.deepEqual(schemas.TenantAction.enum.slice(-3), [
+assert.deepEqual(schemas.TenantAction.enum.slice(-8), [
   'dashboards.read',
   'dashboards.create',
   'dashboards.edit',
+  'dashboards.review',
+  'dashboards.publish',
+  'dashboards.distribute',
+  'dashboards.install',
+  'dashboards.assign',
 ]);
+
+const packages = paths[dash + '/packages'].post;
+assert.equal(packages.operationId, 'dashboardPackages');
+for (const code of [200, 400, 401, 403, 409, 500])
+  assert.ok(packages.responses[code]);
+assert.deepEqual(schemas.DashboardManifest.required, [
+  'format',
+  'publisher',
+  'dashboard_id',
+  'revision',
+  'definition',
+]);
+assert.equal(schemas.DashboardManifest.additionalProperties, false);
+assert.equal(schemas.DashboardManifest.properties.format.const, 1);
+assert.deepEqual(
+  schemas.DashboardPackageCommand.oneOf.flatMap(
+    (c) => c.properties.action.enum,
+  ),
+  [
+    'status',
+    'export',
+    'review',
+    'publish',
+    'approve',
+    'inspect',
+    'install',
+    'library',
+    'preview',
+    'activate',
+    'rollback',
+    'retire',
+    'resolve',
+  ],
+);
+assert.equal(schemas.DashboardPackageResult.oneOf.length, 6);
 
 const query = paths['/api/v1/tenants/{tenant_id}/telemetry/query'].post;
 assert.equal(query.operationId, 'queryTelemetry');

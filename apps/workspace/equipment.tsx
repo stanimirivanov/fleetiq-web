@@ -6,6 +6,7 @@ import type { Asset } from './contract.ts';
 import { Traction } from './traction.tsx';
 import type { Scope } from './traction-controller.ts';
 export type EditorScope = Scope & {
+  actions: readonly string[];
   create: boolean;
   edit: boolean;
   expire: () => void;
@@ -219,6 +220,7 @@ export function Catalogue(props: {
           {(asset) =>
             props.designer ? (
               <props.designer
+                actions={c.selected()?.actions ?? []}
                 asset={asset}
                 read={c.read}
                 denied={c.denied}

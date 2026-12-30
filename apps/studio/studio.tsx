@@ -6,6 +6,7 @@ import { DashboardPanels } from '../workspace/traction.tsx';
 import { text } from '../workspace/traction-contract.ts';
 import { createDraft, type Loaded, load } from './document.ts';
 import { Layout } from './layout.tsx';
+import { Release } from './release.tsx';
 import { EquipmentFields } from './requirements.tsx';
 import { Signals } from './signals.tsx';
 import { TemplatePreview } from './template-preview.tsx';
@@ -122,6 +123,17 @@ function Editor(props: {
         {d.equipment() ? 'Real equipment target' : 'Preview uses'}{' '}
         {props.scope.asset.name}.
       </p>
+      <Show
+        when={props.scope.actions.some((a) =>
+          [
+            'dashboards.review',
+            'dashboards.publish',
+            'dashboards.distribute',
+          ].includes(a),
+        )}
+      >
+        <Release scope={props.scope} draft={d} />
+      </Show>
       <Show when={d.notice()}>
         <p role="status" class="notice">
           {d.notice()}
