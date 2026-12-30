@@ -188,3 +188,21 @@ Studio after resolving shared conflicts. This copies the template and shared
 fields into the editor without personal settings or an automatic save. Saving
 uses ordinary draft rights and changes the tenant's local traction draft for
 unassigned equipment. The installed package stays intact.
+
+### Traction diagram
+
+The coordinated monitor recognizes the built-in version 1 locomotive and
+motor types with all four or six version 1 positions from `motor.1` in order.
+Other templates retain the panel grid. The schematic is a fixed source asset.
+Labels and package data supply text only. Position numbers describe roles,
+not a measured axle location. The equipment resolver verifies the installation
+at the monitor's effective and recorded cutoffs. The diagram makes no requests.
+
+Each position summarizes the first eligible panel in template order. It uses
+the latest verified reading in source units, or the newest in the paused
+range, independently of the review cursor. Quality, freshness, projection
+delay and missing or withheld data stay visible. A disabled position has no
+verified binding. Select a motor to inspect all its panels. Back to diagram
+restores the grid and keyboard focus. A selection change, binding replacement
+or interruption clears the drill-down. This local filter leaves saved panel
+focus, shared links and query bounds unchanged.

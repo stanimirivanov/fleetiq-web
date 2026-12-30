@@ -372,13 +372,12 @@ test('rejects mixed widths before requesting any telemetry', async ({
   expect(reads).toBe(0);
 });
 
-test('resolves installed motors at both sides of replacement, withholds mismatched readings and clears denial', async ({
-  page,
-}) => {
-  const model = example('LOC-420');
+async function locomotive(page: Page, id: 'LOC-418' | 'LOC-420' | 'Overlap') {
+  const model = example(id);
   const batches: Query[] = [];
   let reads = 0;
   let deny = false;
+  let interrupted = false;
   await setup(page);
   await page.route('**/tenants/north/**', async (route) => {
     const url = new URL(route.request().url());
@@ -395,6 +394,7 @@ test('resolves installed motors at both sides of replacement, withholds mismatch
       return route.fulfill({ json: { ...doc, definition: motorTemplate } });
     if (deny) return route.fulfill({ status: 403 });
     if (path === 'telemetry/query') {
+      if (interrupted) return route.fulfill({ status: 503 });
       const q = route.request().postDataJSON() as Query;
       batches.push(q);
       return route.fulfill({ json: equipmentFrame(q) });
@@ -429,6 +429,22 @@ test('resolves installed motors at both sides of replacement, withholds mismatch
   await page.getByLabel('Tenant', { exact: true }).selectOption('south');
   await page.getByLabel('Tenant', { exact: true }).selectOption('north');
   await open(page);
+  return {
+    batches,
+    reads: () => reads,
+    deny: () => {
+      deny = true;
+    },
+    interrupt: () => {
+      interrupted = true;
+    },
+  };
+}
+
+test('resolves installed motors at both sides of replacement, withholds mismatched readings and clears denial', async ({
+  page,
+}) => {
+  const { batches, reads, deny } = await locomotive(page, 'LOC-420');
   const first = page.getByRole('region', { name: 'motor.1', exact: true });
   await expect(first).toContainText(
     'Replaced M-1 at 2026-01-15 12:00:00.000 UTC',
@@ -438,7 +454,7 @@ test('resolves installed motors at both sides of replacement, withholds mismatch
   await expect(first.locator('article').last()).toContainText(
     'Reading outside verified attribution',
   );
-  expect(reads).toBe(12);
+  expect(reads()).toBe(12);
   await page.getByText('Check another time').click();
   await page.getByLabel('Effective time (UTC)').fill('2026-01-15T11:59:59.999');
   await page.getByRole('button', { name: 'Check time' }).click();
@@ -448,12 +464,21 @@ test('resolves installed motors at both sides of replacement, withholds mismatch
   await page.getByLabel('Effective time (UTC)').fill('2026-01-15T12:00');
   await page.getByRole('button', { name: 'Check time' }).click();
   await expect(first).toContainText('M-new');
-  expect(reads).toBe(12);
+  expect(reads()).toBe(12);
   if (process.env.CAPTURE)
     await page.screenshot({ path: process.env.CAPTURE + '/time.png' });
   await page.getByRole('button', { name: 'Start live' }).click();
   const view = page.getByRole('region', { name: 'Telemetry monitor' });
   await expect(view.getByText('Live', { exact: true })).toBeVisible();
+  const diagram = view.getByRole('region', { name: 'Traction diagram' });
+  const replacement = diagram.getByRole('button', { name: /motor.1 · M-new/ });
+  await expect(replacement).toContainText('Withheld');
+  await expect(replacement).not.toContainText('99');
+  await expect(diagram.getByRole('button')).toHaveCount(6);
+  if (process.env.CAPTURE)
+    await diagram.screenshot({
+      path: process.env.CAPTURE + '/diagram-light.png',
+    });
   expect(batches[0]?.targets.length).toBe(12);
   await expect(view.locator('article').first()).toContainText(
     'Reading outside verified attribution',
@@ -464,6 +489,27 @@ test('resolves installed motors at both sides of replacement, withholds mismatch
   await view.getByLabel('Until (UTC, exclusive)').fill('2026-01-15T12:00');
   await view.getByText('Apply range').click();
   await expect(view.locator('article').first()).toContainText('M-1');
+  const previous = diagram.getByRole('button', { name: /motor.1 · M-1/ });
+  await expect(replacement).toHaveCount(0);
+  await previous.focus();
+  await page.keyboard.press('Enter');
+  const back = view.getByRole('button', { name: 'Back to diagram' });
+  await expect(back).toBeFocused();
+  await expect(view.getByRole('article')).toHaveCount(2);
+  await expect(view.getByRole('article').last()).toContainText('M-1');
+  await page.keyboard.press('Enter');
+  await expect(previous).toBeFocused();
+  await expect(view.getByRole('article')).toHaveCount(12);
+  await expect(view.getByLabel('From (UTC)')).toHaveValue(
+    '2026-01-15T11:59:59.998',
+  );
+  const profile = await diagram.locator('svg').boundingBox();
+  if (!profile) throw Error('Missing locomotive');
+  await page.mouse.click(
+    profile.x + profile.width / 12,
+    profile.y + (profile.height * 114) / 157,
+  );
+  await expect(back).toBeFocused();
   expect(batches.at(-1)?.targets[0]).toMatchObject({
     asset_id: 'M-1',
     binding: { end_ms: String(handover) },
@@ -480,8 +526,11 @@ test('resolves installed motors at both sides of replacement, withholds mismatch
     asset_id: 'M-new',
     binding: { start_ms: String(handover) },
   });
-  expect(reads).toBe(12);
-  deny = true;
+  expect(reads()).toBe(12);
+  await expect(back).toHaveCount(0);
+  await replacement.click();
+  await expect(view.getByRole('article').last()).toContainText('M-new');
+  deny();
   const count = batches.length;
   await view.getByText('Refresh readings').click();
   await expect(view).toHaveCount(0);
@@ -490,6 +539,53 @@ test('resolves installed motors at both sides of replacement, withholds mismatch
   await expect(first).toHaveCount(0);
 });
 
+test('traction diagram distinguishes absent positions, stale and invalid readings and clears on interruption', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const fixture = await locomotive(page, 'LOC-418');
+  await page.getByRole('button', { name: 'Use dark theme' }).click();
+  await page.getByRole('button', { name: 'Start live' }).click();
+  const diagram = page.getByRole('region', { name: 'Traction diagram' });
+  await expect(diagram.locator('button:enabled')).toHaveCount(4);
+  await expect(diagram.getByRole('button', { name: /motor.5/ })).toBeDisabled();
+  await expect(diagram.getByRole('button', { name: /motor.6/ })).toContainText(
+    'Optional position absent',
+  );
+  const second = diagram.getByRole('button', { name: /motor.2 · M-2/ });
+  await expect(second).toContainText('87 degC');
+  await expect(second).toContainText('uncertain · stale');
+  const third = diagram.getByRole('button', { name: /motor.3 · M-3/ });
+  await expect(third).toContainText('Withheld');
+  await expect(third).toContainText('invalid');
+  await expect(third).not.toContainText('87');
+  expect(await diagram.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(
+    true,
+  );
+  if (process.env.CAPTURE)
+    await diagram.screenshot({ path: process.env.CAPTURE + '/diagram.png' });
+  await second.click();
+  fixture.interrupt();
+  await page.getByText('Refresh readings').click();
+  await expect(page.getByText(/Connection interrupted/)).toBeVisible();
+  await expect(diagram).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Back to diagram' }),
+  ).toHaveCount(0);
+});
+
+test('traction diagram disables navigation for ambiguous installations', async ({
+  page,
+}) => {
+  const fixture = await locomotive(page, 'Overlap');
+  await page.getByRole('button', { name: 'Start live' }).click();
+  const diagram = page.getByRole('region', { name: 'Traction diagram' });
+  await expect(diagram.getByRole('button', { name: /motor.1/ })).toContainText(
+    'Ambiguous position',
+  );
+  await expect(diagram.locator('button:enabled')).toHaveCount(0);
+  expect(fixture.batches).toHaveLength(0);
+});
 const grouped = '**/telemetry/query';
 type Query = {
   mode: {
@@ -676,7 +772,7 @@ function equipmentFrame(q: Query) {
   const series = q.targets.map(({ asset_id, property_id, version }) => {
     const temperature = property_id === 'motor.temperature';
     const unit = temperature ? 'degC' : 'volt';
-    const bad = live && asset_id === 'M-new' && temperature;
+    const present = live && temperature;
     const buckets: object[] = [];
     for (let left = start; left < end; left += width)
       buckets.push({
@@ -694,18 +790,30 @@ function equipmentFrame(q: Query) {
       kind: 'integer',
       unit,
       coverage: live ? 'current' : 'hot',
-      samples: bad ? 1 : 0,
+      samples: present ? 1 : 0,
       filtered: 0,
       buckets,
-      changes: bad
+      changes: present
         ? [
             {
               ...snapshot(property_id, version).items[0]?.change,
               asset_id,
               binding_id: asset_id + '-' + property_id,
               source_unit: unit,
-              value: { kind: 'integer', value: '99' },
-              event_at_ms: String(handover - 1),
+              value: {
+                kind: 'integer',
+                value: asset_id === 'M-new' ? '99' : '87',
+              },
+              quality:
+                asset_id === 'M-2'
+                  ? 'uncertain'
+                  : asset_id === 'M-3'
+                    ? 'invalid'
+                    : 'good',
+              event_at_ms:
+                asset_id === 'M-2' || asset_id === 'M-new'
+                  ? String(handover - 1)
+                  : '1791277200000',
             },
           ]
         : [],
