@@ -17,6 +17,7 @@
     "compare": "pnpm build:labs && LABS=1 pnpm browser",
     "measure": "pnpm build:labs && node tools/measure.mjs",
     "build": "vite build apps/workspace && vite build apps/studio && node tools/artifact.mjs",
+    "matrix": "pnpm build && MATRIX=1 pnpm browser",
     "preview": "vite preview apps/workspace",
     "dev": "vite apps/workspace",
     "dev:studio": "vite apps/studio",

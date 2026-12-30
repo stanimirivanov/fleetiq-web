@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
 const labs = process.env.LABS === '1';
+const matrix = !labs && process.env.MATRIX === '1';
 const targets = labs
   ? ['evaluations/react', 'evaluations/solid']
   : ['apps/workspace', 'apps/studio'];
@@ -9,6 +10,16 @@ export default defineConfig({
   testMatch: labs
     ? 'compare.spec.ts'
     : '{workspace,session,catalogue,traction,studio}.spec.ts',
+  ...(matrix
+    ? {
+        grep: /release matrix/,
+        projects: [
+          { name: 'chromium', use: { browserName: 'chromium' as const } },
+          { name: 'firefox', use: { browserName: 'firefox' as const } },
+          { name: 'webkit', use: { browserName: 'webkit' as const } },
+        ],
+      }
+    : {}),
   workers: 1,
   use: {
     viewport: { width: 1366, height: 768 },

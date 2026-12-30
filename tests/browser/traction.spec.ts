@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { example, handover, motorTemplate } from '../../scenarios/equipment.ts';
+import { matrix } from './matrix.ts';
 
 const current = '**/properties/*/versions/*/current';
 const saved = '**/dashboards/traction';
@@ -1249,3 +1250,35 @@ test.describe('reading preferences', () => {
     expect(reads).toEqual(before);
   });
 });
+
+matrix(
+  'Workspace',
+  async (page) => {
+    await setup(page);
+    await page.route(saved, (r) =>
+      r.fulfill({
+        json: {
+          ...doc,
+          definition: {
+            ...doc.definition,
+            panels: Array.from({ length: 20 }, (_, i) => ({
+              ...panels[0],
+              label: 'Winding ' + (i + 1),
+            })),
+          },
+        },
+      }),
+    );
+    await page.route(current, (r) => r.fulfill({ json: snapshot() }));
+  },
+  async (page) => {
+    await open(page);
+    const cards = page.locator('article');
+    await expect(cards).toHaveCount(20);
+    await expect(
+      cards.filter({ hasText: '118.00000000000000001' }),
+    ).toHaveCount(20);
+    await cards.last().scrollIntoViewIfNeeded();
+    await expect(cards.last()).toBeInViewport();
+  },
+);
