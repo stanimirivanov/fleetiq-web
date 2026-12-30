@@ -1,6 +1,6 @@
 # Browser contract
 
-Types and guards in [contract.ts](../../apps/workspace/contract.ts) are hand-derived from the [published platform contract](https://github.com/stanimirivanov/fleetiq-platform/blob/43445e23a54ff8e9e4f4e8767902414d5f79ae77/contracts/http/dist/openapi.json). Run `node tools/check-contract.mjs /path/to/openapi.json` against that revision. The check fails on any changed bytes. Review changes, adapt guards and browser tests and update the pin together. Normal Web builds and tests require no checkout of other projects.
+Types and guards in [contract.ts](../../apps/workspace/contract.ts) are hand-derived from the [published platform contract](https://github.com/stanimirivanov/fleetiq-platform/blob/cbc605b515b61973622afe3270e9511a88330fe5/contracts/http/dist/openapi.json). Run `node tools/check-contract.mjs /path/to/openapi.json` against that revision. The check fails on any changed bytes. Review changes, adapt guards and browser tests and update the pin together. Normal Web builds and tests require no checkout of other projects.
 
 Serve the Web root and the FleetIQ API on the same HTTPS origin. Forward the complete `/api/v1/` prefix without rewriting it. A top-level login navigation goes to the platform's fixed login path. Its registered callback returns to the origin root. The platform owns session cookies and identity mapping. A session read validates the actor and absolute expiry. A 401 offers sign-in. Malformed results, denied access and service errors clear the workspace. Client time enforces the display deadline. Server checks remain authoritative.
 
@@ -52,3 +52,36 @@ Apply migration 0080 and upgrade all readers before allowing schema 3 writes. Pr
 On an empty layout choose **Use motor template** to start with four required positions, two optional positions, winding temperature and optional voltage. **Repeat over components** preserves an existing layout’s labels, order and widths and starts from the selected root type. For other properties choose a kind and enter the canonical unit, leaving it blank for a unitless signal. Verify all IDs and versions against the intended equipment model. Position order controls group order. **Return to asset layout** removes equipment requirements after confirmation. Only an explicit save creates another revision.
 
 **Preview** runs the current draft against five fixed synthetic configurations. No customer telemetry is read for these checks. Entering Studio still requires the existing tenant, catalogue and dashboard access. The replacement example switches at 12:00 UTC on 15 January 2026. **Check** followed by the equipment name uses the selected real asset and rechecks its metadata access before reporting a result. Telemetry still requires an independent grant. Reopening preview starts fresh. A blocked configuration can be saved as an editable draft. No publication or activation operation is available.
+
+## Coordinated monitoring
+
+For a saved version 1 or 2 dashboard choose **Start live**. The Workspace
+deduplicates the exact signals and sends a protected same-origin POST to
+`/api/v1/tenants/{tenant_id}/telemetry/query`. One frame supplies every
+panel. A new live read starts one second after the last completes. A change
+in projection generation replaces the frame. The clock comes from the
+server. Live observations are snapshots and can miss intermediate changes.
+
+**Pause** fixes the last 15 minutes ending just after the evaluation instant.
+Both UTC inputs apply to every panel. The upper bound is exclusive and the
+evaluation instant is the last millisecond inside the selection. **Zoom in**
+halves the span at that end. Select a numeric interval or inspect one exact
+millisecond to narrow all panels together. An empty window never falls back
+to a current reading. **Resume live** leaves the fixed range. **Exit monitor**
+returns to independent snapshots. Studio stays on its existing preview.
+
+Columns are bounded by display width, milliseconds, 64 columns and each
+signal's share of 2048 interpretations. Only good numeric observations with
+matching units and kind contribute to extrema. Read exclusion counts alongside
+empty and incomplete intervals. The newest eight retained matches expose
+exact values, source identity, event basis, quality and binding revision.
+Age uses the selected instant. Receipt offset can be negative. The displayed
+freshness rule uses the same 30 second threshold as the original snapshot.
+
+Changing selection cancels pending work. Hidden pages suspend reads, clear
+evidence and revalidate on return. Connection failures and 429 back off from
+two to thirty seconds. Reduce the interval or signal count if the server's
+1 MiB limit persists. Manual refresh and reconnect read the same selection.
+A paused view does not poll. It rechecks access on the next read, and session
+expiry still clears the screen. A denial drops the selection. No telemetry or
+time controls persist across sessions or appear in the URL.
