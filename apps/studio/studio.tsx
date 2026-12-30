@@ -5,7 +5,9 @@ import { DashboardPanels } from '../workspace/traction.tsx';
 import { text } from '../workspace/traction-contract.ts';
 import { createDraft, type Loaded, load } from './document.ts';
 import { Layout } from './layout.tsx';
+import { EquipmentFields } from './requirements.tsx';
 import { Signals } from './signals.tsx';
+import { TemplatePreview } from './template-preview.tsx';
 
 export function Studio(props: EditorScope) {
   const [base, setBase] = createSignal<Loaded>();
@@ -115,7 +117,8 @@ function Editor(props: {
       </div>
       <p class="scope-note">
         Saving changes the traction dashboard for all equipment in{' '}
-        <strong>{props.scope.asset.tenant_id}</strong>. Preview uses{' '}
+        <strong>{props.scope.asset.tenant_id}</strong>.{' '}
+        {d.equipment() ? 'Real equipment target' : 'Preview uses'}{' '}
         {props.scope.asset.name}.
       </p>
       <Show when={d.notice()}>
@@ -146,12 +149,31 @@ function Editor(props: {
                 <span role="status">{d.problem()}</span>
               </Show>
             </div>
-            <div class="design">
-              <Signals
-                draft={d}
-                scope={props.scope}
-                signals={props.data.signals}
-              />
+            <Show
+              when={d.equipment()}
+              fallback={
+                <button
+                  type="button"
+                  class="repeat"
+                  disabled={d.locked()}
+                  onClick={d.repeat}
+                >
+                  {d.panels().length
+                    ? 'Repeat over components'
+                    : 'Use motor template'}
+                </button>
+              }
+            >
+              <EquipmentFields draft={d} />
+            </Show>
+            <div class="design" classList={{ repeating: !!d.equipment() }}>
+              <Show when={!d.equipment()}>
+                <Signals
+                  draft={d}
+                  scope={props.scope}
+                  signals={props.data.signals}
+                />
+              </Show>
               <Layout draft={d} signals={props.data.signals} />
             </div>
           </>
@@ -176,7 +198,17 @@ function Editor(props: {
             </button>
           </div>
           <div classList={{ narrow: narrow() }}>
-            <DashboardPanels {...props.scope} panels={d.panels()} />
+            <Show
+              when={d.template()}
+              keyed
+              fallback={
+                <DashboardPanels {...props.scope} panels={d.panels()} />
+              }
+            >
+              {(template) => (
+                <TemplatePreview template={template} scope={props.scope} />
+              )}
+            </Show>
           </div>
         </section>
       </Show>
