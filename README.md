@@ -19,3 +19,11 @@ Start with the [product vision](docs/product/vision.md), the [traction incident]
 - [Contributing and verifying changes](CONTRIBUTING.md)
 
 Check the specification with `node --test tools/docs.test.mjs` on Node 24.
+
+## Run the workspace
+
+Use Node 24, Corepack and the pinned pnpm. Run `pnpm install --frozen-lockfile` and `pnpm dev`. For the production artifact run `pnpm build`, then `pnpm preview`. Only `apps/workspace/dist` belongs in Web delivery. The build rejects evaluation and scenario imports and scans emitted files.
+
+For a full local check install Chromium via `pnpm exec playwright install --with-deps chromium --only-shell` and run `pnpm verify`. This runs documentation, lint, type, unit, both comparison journeys, the production build and workspace browser checks. Run `pnpm measure` separately to repeat the [technology decision](docs/architecture/decisions/0002-framework.md).
+
+M00 demonstration starts with the disconnected shell. Use Tab and Enter to change theme and reload to verify the preference. The browser suite exercises all five target sizes. Use the evaluation previews for synthetic traction data. Production routing and rollout remain with deployment.
