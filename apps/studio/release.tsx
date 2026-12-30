@@ -1,5 +1,5 @@
 /** @jsxImportSource solid-js */
-import { createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import type { EditorScope } from '../workspace/equipment.tsx';
 import {
   fileFingerprint,
@@ -11,6 +11,7 @@ import {
 import { record, text } from '../workspace/traction-contract.ts';
 import { Dependencies } from './dependencies.tsx';
 import type { Draft } from './document.ts';
+import { grafana } from './grafana.ts';
 
 type Evidence = {
   author: string;
@@ -61,7 +62,7 @@ function date(v: unknown) {
 }
 const when = (ms: number | null) => (ms ? new Date(ms).toISOString() : '');
 
-async function download(
+async function verifiedFile(
   v: unknown,
   revision: number,
   current: Evidence | undefined,
@@ -75,24 +76,26 @@ async function download(
     !fingerprint(v.digest) ||
     v.digest !== current.digest
   )
-    return false;
+    return;
+  if ((await fileFingerprint(v.file)) !== v.digest || signal.aborted) return;
   const m: unknown = JSON.parse(v.file);
-  if (
-    !isManifest(m) ||
-    m.revision !== revision ||
-    m.publisher !== v.publisher ||
-    (await fileFingerprint(v.file)) !== v.digest ||
-    signal.aborted
-  )
-    return false;
+  if (!isManifest(m) || m.revision !== revision || m.publisher !== v.publisher)
+    return;
+  return {
+    manifest: m,
+    bytes: v.file,
+    digest: v.digest,
+    name: v.publisher + '-traction-r' + revision,
+  };
+}
+function download(name: string, bytes: string) {
   const link = document.createElement('a');
-  link.download = v.publisher + '-traction-r' + revision + '.json';
+  link.download = name + '.json';
   link.href = URL.createObjectURL(
-    new Blob([v.file], { type: 'application/json' }),
+    new Blob([bytes], { type: 'application/json' }),
   );
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  return true;
 }
 
 export function Release(props: { scope: EditorScope; draft: Draft }) {
@@ -140,6 +143,7 @@ export function Release(props: { scope: EditorScope; draft: Draft }) {
 }
 function Revision(props: { scope: EditorScope; revision: number }) {
   const [state, set] = createSignal<Evidence>();
+  const [preview, present] = createSignal<ReturnType<typeof grafana>>();
   const [note, setNote] = createSignal('');
   const [name, identify] = createSignal('');
   const [checked, confirm] = createSignal(false);
@@ -151,8 +155,12 @@ function Revision(props: { scope: EditorScope; revision: number }) {
   onMount(() => void run('status'));
   const allowed = (action: string) =>
     props.scope.actions.includes('dashboards.' + action);
-  async function run(action: 'status' | 'review' | 'publish' | 'export') {
+  async function run(
+    action: 'status' | 'review' | 'publish' | 'export' | 'export_pinned',
+    save = false,
+  ) {
     if (pending()) return;
+    if (action !== 'export_pinned') present(undefined);
     wait(true);
     say('Checking release…');
     try {
@@ -160,7 +168,7 @@ function Revision(props: { scope: EditorScope; revision: number }) {
       const extra =
         action === 'review'
           ? { publisher: name(), note: note() }
-          : action === 'publish'
+          : action === 'publish' || action === 'export_pinned'
             ? { digest: state()?.digest }
             : {};
       const r = await packageRequest(props.scope, signal, {
@@ -171,17 +179,46 @@ function Revision(props: { scope: EditorScope; revision: number }) {
       if (!r || signal.aborted) return;
       if (r.code === 409) {
         set(undefined);
+        present(undefined);
+        if (action === 'export_pinned')
+          return say('Publication changed or unavailable. Refresh evidence.');
         say(
           'Review or release conflict. A different actor must review the exact saved revision. Refresh evidence.',
         );
         return;
       }
       if (r.code === 200) {
-        if (action === 'export') {
-          if (await download(r.value, revision, state(), signal)) {
+        if (action === 'export' || action === 'export_pinned') {
+          const file = await verifiedFile(r.value, revision, state(), signal);
+          if (signal.aborted) return;
+          if (file && action === 'export') {
+            download(file.name, file.bytes);
             say(
               'Package downloaded. Send the publisher and SHA-256 through a separate authenticated channel.',
             );
+            return;
+          }
+          if (file) {
+            let next: ReturnType<typeof grafana>;
+            try {
+              next = grafana(file.manifest, file.digest);
+            } catch {
+              present(undefined);
+              say(
+                'Unsupported Grafana text in a title, label, unit or identifier. Export the FleetIQ package or publish a plain-text revision.',
+              );
+              return;
+            }
+            if (save && preview()) {
+              download(
+                file.name + '-grafana',
+                JSON.stringify(next.dashboard, null, 2),
+              );
+              say('Grafana layout downloaded without telemetry.');
+            } else {
+              present(next);
+              say('');
+            }
             return;
           }
         } else if (evidence(r.value, revision)) {
@@ -191,10 +228,13 @@ function Revision(props: { scope: EditorScope; revision: number }) {
         }
       }
       set(undefined);
+      present(undefined);
       say('Could not verify release evidence. Refresh before continuing.');
     } catch {
-      if (!signal.aborted)
+      if (!signal.aborted) {
+        present(undefined);
         say('Could not verify the package. No file exported.');
+      }
     } finally {
       if (!signal.aborted) wait(false);
     }
@@ -317,6 +357,74 @@ function Revision(props: { scope: EditorScope; revision: number }) {
                   >
                     Export package
                   </button>
+                  <Show
+                    when={preview()}
+                    fallback={
+                      <button
+                        type="button"
+                        disabled={pending()}
+                        onClick={() => void run('export_pinned')}
+                      >
+                        Preview Grafana layout
+                      </button>
+                    }
+                  >
+                    {(plan) => (
+                      <section
+                        class="grafana-layout"
+                        aria-label="Grafana layout"
+                      >
+                        <div class="row">
+                          <strong>Grafana layout</strong>
+                          <span>No telemetry connection</span>
+                        </div>
+                        <p>
+                          Only published panel settings are included. Equipment
+                          bindings, readings, quality, investigations and
+                          personal or customer edits stay in FleetIQ.
+                        </p>
+                        <For each={plan().losses}>
+                          {(loss) => <p>{loss}</p>}
+                        </For>
+                        <ol>
+                          <For each={plan().dashboard.panels.slice(1)}>
+                            {(panel) => (
+                              <li>
+                                <span>{panel.title}</span>
+                                <b>
+                                  {panel.type === 'text'
+                                    ? 'Placeholder'
+                                    : panel.type}{' '}
+                                  ·{' '}
+                                  {panel.gridPos.w === 24 ? 'wide' : 'standard'}
+                                </b>
+                              </li>
+                            )}
+                          </For>
+                        </ol>
+                        <div class="row">
+                          <button
+                            type="button"
+                            class="action"
+                            disabled={pending()}
+                            onClick={() => void run('export_pinned', true)}
+                          >
+                            Download Grafana JSON
+                          </button>
+                          <button
+                            type="button"
+                            disabled={pending()}
+                            onClick={() => {
+                              present(undefined);
+                              say('');
+                            }}
+                          >
+                            Close preview
+                          </button>
+                        </div>
+                      </section>
+                    )}
+                  </Show>
                 </Show>
               </Show>
             </Show>
