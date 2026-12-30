@@ -9,20 +9,29 @@ import {
   target,
   windowMode,
 } from './frames.ts';
+import { prepare, type Selection } from './prepare.ts';
+import type { Definition } from './traction-contract.ts';
 import type { Scope } from './traction-controller.ts';
 
 export type Range = { start: number; end: number };
 export function createMonitor(
   scope: Scope,
-  cells: Cell[],
+  definition: Definition,
   width: () => number,
 ) {
   const [range, setRange] = createSignal<Range>();
   const [frame, setFrame] = createSignal<ReturnType<typeof decode>>();
   const [status, setStatus] = createSignal('Connecting');
   const [restart, setRestart] = createSignal(false);
-  const targets = distinct(cells);
-  const indexes = new Map(targets.map((c, i) => [key(c), i]));
+  const [selection, setSelection] = createSignal<Selection>();
+  let recorded = 0;
+  let indexes = new Map<string, number>();
+  function clear() {
+    batch(() => {
+      setFrame(undefined);
+      setSelection(undefined);
+    });
+  }
   let active: AbortController | undefined;
   let timer: number | undefined;
   let failures = 0;
@@ -34,7 +43,7 @@ export function createMonitor(
   };
   function retry(message: string) {
     const seconds = Math.min(30, 2 ** Math.min(5, ++failures));
-    setFrame(undefined);
+    clear();
     setStatus(message + ' · retry in ' + seconds + ' s');
     timer = window.setTimeout(refresh, 1000 * seconds);
   }
@@ -42,13 +51,33 @@ export function createMonitor(
     if (disposed) return;
     stop();
     if (document.hidden) {
-      setFrame(undefined);
+      clear();
       setStatus('Suspended');
       return;
     }
     active = new AbortController();
     const signal = active.signal;
     const fixed = range();
+    const now = Date.now();
+    const point = fixed
+      ? { at: fixed.end - 1, known: recorded, current: false }
+      : { at: now, known: now, current: true };
+    const plan = await prepare(scope, definition, point, signal);
+    if (signal.aborted) return;
+    if (!plan) {
+      clear();
+      return;
+    }
+    const targets = distinct(plan.cells);
+    if (!targets.length) {
+      if (plan.interrupted) return retry('Metadata unavailable');
+      batch(() => {
+        setFrame(undefined);
+        setSelection(plan);
+        setStatus(plan.status ?? 'No eligible signals');
+      });
+      return;
+    }
     const mode: Mode = fixed
       ? windowMode(
           fixed.start,
@@ -67,7 +96,7 @@ export function createMonitor(
     if (signal.aborted || !response) return;
     if (response.code === 403 || response.code === 401) {
       stop();
-      setFrame(undefined);
+      clear();
       setStatus('Access denied');
       scope.denied();
       return;
@@ -76,7 +105,7 @@ export function createMonitor(
       if (response.code === 429) return retry('Capacity limited');
       if (response.code === 0 || response.code >= 500)
         return retry('Connection interrupted');
-      setFrame(undefined);
+      clear();
       setStatus('Read unavailable');
       return;
     }
@@ -87,20 +116,23 @@ export function createMonitor(
       generation = next.generation;
       failures = 0;
       batch(() => {
+        indexes = new Map(targets.map((c, i) => [key(c), i]));
+        setSelection(plan);
         setStatus(fixed ? 'Paused' : 'Live');
         setFrame(next);
       });
       if (!fixed) timer = window.setTimeout(refresh, 1000);
     } catch {
-      setFrame(undefined);
+      clear();
       setStatus('Incompatible telemetry response');
     }
   }
   function select(next?: Range) {
     stop();
     failures = 0;
+    recorded = Date.now();
     batch(() => {
-      setFrame(undefined);
+      clear();
       setRange(next);
       setStatus('Connecting');
     });
@@ -131,6 +163,7 @@ export function createMonitor(
   });
   return {
     status,
+    selection,
     range,
     frame,
     select,

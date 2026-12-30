@@ -5,6 +5,8 @@ import {
   handover,
   motorTemplate as template,
 } from '../../scenarios/equipment.ts';
+import { distinct, target } from './frames.ts';
+import { prepare } from './prepare.ts';
 import { resolveTemplate } from './resolution.ts';
 import type { Scope } from './traction-controller.ts';
 
@@ -167,4 +169,62 @@ test('rejects stale completions and binds queries to the selected recorded cutof
   );
   expect(prior?.status).toBe('Incompatible');
   expect(prior?.positions[0]?.message).toContain('Required position absent');
+});
+
+test('resolves an entire frame before reading and clips a replacement to its installation', async () => {
+  const model = example('LOC-420');
+  let reads = 0;
+  const scope = {
+    ...model,
+    read: async (...args: Parameters<Scope['read']>) => {
+      if (args[0].endsWith('/current') || args[0].endsWith('/query')) reads++;
+      return model.read(...args);
+    },
+  };
+  const signal = new AbortController().signal;
+  const point = { at: handover, known: handover + 1, current: false };
+  const result = await prepare(scope, template, point, signal);
+  expect(result?.cells.length).toBe(12);
+  const first = result?.cells[0];
+  if (!first) throw new Error('No resolved slot');
+  expect(target(first)).toMatchObject({
+    asset_id: 'M-new',
+    binding: {
+      id: 'M-new-motor.temperature',
+      revision: '1',
+      start_ms: String(handover),
+      end_ms: null,
+    },
+  });
+  expect(first.handover).toEqual({ previous: 'M-1', at: handover });
+  expect(distinct([first, first])).toHaveLength(1);
+  const earlier = await prepare(
+    scope,
+    template,
+    { ...point, at: handover - 1 },
+    signal,
+  );
+  expect(earlier?.cells[0]?.expected?.end).toBe(handover);
+  expect(reads).toBe(0);
+  const blocked = await prepare(example('Overlap'), template, point, signal);
+  expect(blocked?.cells).toHaveLength(0);
+  expect(blocked?.notices.join(' ')).toContain('Ambiguous');
+  const partial = await prepare(example('LOC-419'), template, point, signal);
+  expect(partial?.cells).toHaveLength(11);
+  expect(partial?.notices.join(' ')).toContain('Optional sensor absent');
+});
+
+test('metadata recovery distinguishes temporary interruption and an incomplete snapshot', async () => {
+  const model = example('LOC-420');
+  const at = { at: handover, known: handover, current: true };
+  for (const code of [429, 503, 0, 404]) {
+    const result = await prepare(
+      { ...model, read: async () => ({ code, value: null }) },
+      template,
+      at,
+      new AbortController().signal,
+    );
+    expect(result?.cells.length).toBe(0);
+    expect(result?.interrupted).toBe(code !== 404);
+  }
 });

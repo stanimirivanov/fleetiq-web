@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { example, motorTemplate } from '../../scenarios/equipment.ts';
+import { example, handover, motorTemplate } from '../../scenarios/equipment.ts';
 
 const current = '**/properties/*/versions/*/current';
 const saved = '**/dashboards/traction';
@@ -372,6 +372,7 @@ test('resolves installed motors at both sides of replacement, withholds mismatch
   page,
 }) => {
   const model = example('LOC-420');
+  const batches: Query[] = [];
   let reads = 0;
   let deny = false;
   await setup(page);
@@ -388,6 +389,11 @@ test('resolves installed motors at both sides of replacement, withholds mismatch
     if (path === 'dashboards/traction')
       return route.fulfill({ json: { ...doc, definition: motorTemplate } });
     if (deny) return route.fulfill({ status: 403 });
+    if (path === 'telemetry/query') {
+      const q = route.request().postDataJSON() as Query;
+      batches.push(q);
+      return route.fulfill({ json: equipmentFrame(q) });
+    }
     if (path.endsWith('/current')) {
       reads++;
       const [, id, , property] = path.split('/');
@@ -440,8 +446,41 @@ test('resolves installed motors at both sides of replacement, withholds mismatch
   expect(reads).toBe(12);
   if (process.env.CAPTURE)
     await page.screenshot({ path: process.env.CAPTURE + '/time.png' });
+  await page.getByRole('button', { name: 'Start live' }).click();
+  const view = page.getByRole('region', { name: 'Telemetry monitor' });
+  await expect(view.getByText('Live', { exact: true })).toBeVisible();
+  expect(batches[0]?.targets.length).toBe(12);
+  await expect(view.locator('article').first()).toContainText(
+    'Reading outside verified attribution',
+  );
+  await view.getByText('Pause', { exact: true }).click();
+  await expect(view.getByText('Paused', { exact: true })).toBeVisible();
+  await view.getByLabel('From (UTC)').fill('2026-01-15T11:59:59.998');
+  await view.getByLabel('Until (UTC, exclusive)').fill('2026-01-15T12:00');
+  await view.getByText('Apply range').click();
+  await expect(view.locator('article').first()).toContainText('M-1');
+  expect(batches.at(-1)?.targets[0]).toMatchObject({
+    asset_id: 'M-1',
+    binding: { end_ms: String(handover) },
+  });
+  await view
+    .getByLabel('Until (UTC, exclusive)')
+    .fill('2026-01-15T12:00:00.001');
+  await view.getByText('Apply range').click();
+  await expect(view.locator('article').first()).toContainText(
+    'Window clipped at 2026-01-15 12:00:00.000 UTC',
+  );
+  await expect(view.locator('article').first()).toContainText('Replaced M-1');
+  expect(batches.at(-1)?.targets[0]).toMatchObject({
+    asset_id: 'M-new',
+    binding: { start_ms: String(handover) },
+  });
+  expect(reads).toBe(12);
   deny = true;
-  await page.getByRole('button', { name: 'Use current time' }).click();
+  const count = batches.length;
+  await view.getByText('Refresh readings').click();
+  await expect(view).toHaveCount(0);
+  expect(batches).toHaveLength(count);
   await expect(page.getByText(/Access denied/)).toBeVisible();
   await expect(first).toHaveCount(0);
 });
@@ -622,3 +661,50 @@ test('retries interruptions, replaces generations, clears denied and late eviden
   await expect(view).toHaveCount(0);
   await expect(page.getByText(/118\.000/)).toHaveCount(0);
 });
+
+function equipmentFrame(q: Query) {
+  const frame = frameFor(q);
+  const live = q.mode.type === 'live';
+  const start = Number(q.mode.start_at_ms);
+  const end = Number(q.mode.end_at_ms);
+  const width = Math.ceil((end - start) / q.mode.columns);
+  const series = q.targets.map(({ asset_id, property_id, version }) => {
+    const temperature = property_id === 'motor.temperature';
+    const unit = temperature ? 'degC' : 'volt';
+    const bad = live && asset_id === 'M-new' && temperature;
+    const buckets: object[] = [];
+    for (let left = start; left < end; left += width)
+      buckets.push({
+        start_at_ms: String(left),
+        end_at_ms: String(Math.min(end, left + width)),
+        min: null,
+        max: null,
+        count: 0,
+        excluded: 0,
+      });
+    return {
+      asset_id,
+      property_id,
+      version,
+      kind: 'integer',
+      unit,
+      coverage: live ? 'current' : 'hot',
+      samples: bad ? 1 : 0,
+      filtered: 0,
+      buckets,
+      changes: bad
+        ? [
+            {
+              ...snapshot(property_id, version).items[0]?.change,
+              asset_id,
+              binding_id: asset_id + '-' + property_id,
+              source_unit: unit,
+              value: { kind: 'integer', value: '99' },
+              event_at_ms: String(handover - 1),
+            },
+          ]
+        : [],
+    };
+  });
+  return { ...frame, series };
+}
