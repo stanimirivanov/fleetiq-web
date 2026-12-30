@@ -70,7 +70,9 @@ async function compatibility(
     report.status = 'Incompatible';
     return reason;
   }
-  if (!matches(scope.asset.asset_type, t.root_type)) {
+  // A catalogue row may outlive its grant. Recheck even a type mismatch.
+  const root = await lookup.asset(scope.asset.id);
+  if (!matches(root.asset_type, t.root_type)) {
     report.note = block('Root type or version mismatch');
     return report;
   }

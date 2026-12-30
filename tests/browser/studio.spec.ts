@@ -388,3 +388,121 @@ test('preview denial removes both the unsaved draft and the editor', async ({
   await expect(page.getByText('Sensitive title')).toHaveCount(0);
   await expect(page.getByRole('article')).toHaveCount(0);
 });
+
+test('author, validate synthetic equipment and reopen a portable template without telemetry', async ({
+  page,
+}) => {
+  let stored: ReturnType<typeof saved> | undefined;
+  let reads = 0;
+  await page.route(path, (r) =>
+    r.fulfill(stored ? { json: stored } : { status: 404 }),
+  );
+  await page.route(write, (r) => {
+    stored = saved(r.request().postDataJSON());
+    return r.fulfill({ json: { revision: 1 } });
+  });
+  await page.route(current, (r) => {
+    reads++;
+    return r.fulfill({ status: 403 });
+  });
+  await open(
+    page,
+    all.filter((a) => a !== 'telemetry.read'),
+  );
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true });
+  await button('Use motor template').click({ timeout: 2000 });
+  await page.getByLabel('Position 2 ID').fill('motor.1');
+  await expect(button('Save revision 1')).toBeDisabled();
+  await page.getByLabel('Position 2 ID').fill('motor.2');
+  await page.getByLabel('Panel 2 unit').fill('mV');
+  await button('Preview').click();
+  await expect(page.getByText('Kind or unit mismatch').first()).toBeVisible();
+  await button('Edit layout').click();
+  await page.getByLabel('Panel 2 unit').fill('volt');
+  await page.getByLabel('Panel 1 label').fill('Windings');
+  await button('Preview').click();
+  await expect(page.getByText('Six motors · Compatible')).toBeVisible();
+  await button('Four motors · Compatible').click();
+  await expect(page.getByRole('article')).toHaveCount(8);
+  await button('Missing sensor · Compatible').click();
+  await expect(page.getByText('Optional sensor absent')).toBeVisible();
+  await button('Replacement · Compatible').click();
+  await expect(page.getByText(/Replaced M-1 at/)).toBeVisible();
+  await button('Overlap · Incompatible').click();
+  await expect(page.getByText('Ambiguous position')).toBeVisible();
+  if (process.env.CAPTURE)
+    await page.screenshot({ path: process.env.CAPTURE + '/preview.png' });
+  await button('Save revision 1').click();
+  await expect(page.getByText('Saved revision 1.')).toBeVisible();
+  expect(stored?.definition).toMatchObject({
+    schema_version: 3,
+    component_type: { id: 'motor', version: 1 },
+    roles: Array.from({ length: 6 }, (_, i) => ({
+      id: 'motor.' + (i + 1),
+      version: 1,
+      required: i < 4,
+    })),
+    panels: [
+      { label: 'Windings', kind: 'integer', unit: 'degC', required: true },
+      { unit: 'volt', required: false },
+    ],
+  });
+  await button('Reload latest').click();
+  await expect(page.getByLabel('Panel 1 label')).toHaveValue('Windings');
+  await expect(page.getByLabel('Position 6 ID')).toHaveValue('motor.6');
+  await expect(button('Save revision 2')).toBeDisabled();
+  if (process.env.CAPTURE)
+    await page.screenshot({ path: process.env.CAPTURE + '/author.png' });
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+  expect(reads).toBe(0);
+});
+
+test('convert a layout explicitly and discard the editor on a real preview denial', async ({
+  page,
+}) => {
+  await page.route(path, (r) => r.fulfill({ json: saved() }));
+  await open(page);
+  await page.getByRole('button', { name: 'Repeat over components' }).click();
+  await expect(page.getByLabel('Panel 2 label')).toHaveValue(second.label);
+  await expect(
+    page.getByRole('button', { name: 'Preview', exact: true }),
+  ).toBeDisabled();
+  await page.getByLabel('Panel 2 kind').selectOption('integer');
+  await page.getByLabel('Panel 2 unit').fill('degC');
+  await page.getByLabel('Root type ID').fill('locomotive');
+  await page.route('**/assets/loco-417', (r) => r.fulfill({ status: 403 }));
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  await page.getByRole('button', { name: 'Check Unit north' }).click();
+  await expect(page.getByText(/Access denied/)).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Dashboard preview' }),
+  ).toHaveCount(0);
+});
+
+test('manage position order, sensor requirements and layout conversion without leaking template fields', async ({
+  page,
+}) => {
+  await page.route(path, (r) => r.fulfill({ status: 404 }));
+  await open(page);
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true });
+  await button('Use motor template').click();
+  await button('Position 2 earlier').click();
+  await expect(page.getByLabel('Position 1 ID')).toHaveValue('motor.2');
+  await button('Remove Position 2').click();
+  await button('Add position').click();
+  await page.getByLabel('Position 6 ID').fill('motor.7');
+  await button('Add sensor').click();
+  await page.getByLabel('Panel 3 property ID').fill('motor.torque');
+  await page.getByLabel('Panel 3 kind').selectOption('decimal');
+  await page.getByLabel('Panel 3 presence').selectOption('optional');
+  await expect(button('Save revision 1')).toBeEnabled();
+  page.once('dialog', (d) => d.accept());
+  await button('Return to asset layout').click();
+  await expect(page.getByLabel('Position 1 ID')).toHaveCount(0);
+  await expect(button('Save revision 1')).toBeEnabled();
+});

@@ -237,3 +237,96 @@
 .studio input[aria-invalid="true"] {
   border: 2px solid #bc5237;
 }
+
+.studio .requirements,
+.studio .signal-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.studio .repeat,
+.studio .requirements {
+  margin-bottom: 20px;
+}
+.studio .requirements legend {
+  font-weight: 700;
+  font-size: 17px;
+  padding: 0;
+}
+.studio .requirements p,
+.studio .template-preview p {
+  font-size: 14px;
+  max-width: none;
+}
+.studio .requirements .types,
+.studio .positions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(282px, 100%), 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.studio .requirements .types {
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+}
+.studio .role-fields {
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+}
+.studio .role-actions {
+  display: flex;
+  align-items: end;
+  gap: 4px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.studio .role-actions label {
+  flex: 1;
+  min-width: 113px;
+}
+.studio .role-actions button {
+  padding: 7px 10px;
+}
+.studio .ref,
+.studio .pair {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) 88px;
+}
+.studio .pair {
+  grid-template-columns: 1fr 1fr;
+  margin: 8px 0;
+}
+.studio .design.repeating {
+  display: block;
+}
+.studio .requirements .row span {
+  margin-right: auto;
+  font-size: 14px;
+  color: var(--muted);
+}
+.studio .template-preview {
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+.studio .template-preview > .row {
+  margin: 12px 0;
+  gap: 6px;
+}
+.studio .template-preview > .row button {
+  font-size: 13px;
+}
+
+.studio .template-preview button[aria-pressed="true"]:hover {
+  background: var(--button);
+  color: white;
+}
+.studio .template-preview .verdict[data-status="Incompatible"] strong {
+  color: #824207;
+  background: #fff0d9;
+  border-radius: 4px;
+  padding: 2px 6px;
+}

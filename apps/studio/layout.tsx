@@ -2,6 +2,7 @@
 import { createSignal, For, Index, Show } from 'solid-js';
 import { text } from '../workspace/traction-contract.ts';
 import type { Draft, Property } from './document.ts';
+import { SignalFields } from './requirements.tsx';
 export function Layout(props: { draft: Draft; signals: Property[] }) {
   const d = props.draft;
   const [dragged, drag] = createSignal<number>();
@@ -118,38 +119,50 @@ export function Layout(props: { draft: Draft; signals: Property[] }) {
                       }
                     />
                   </label>
-                  <label>
-                    Signal
-                    <select
-                      aria-label={title + ' signal'}
-                      disabled={d.locked()}
-                      value={position()}
-                      onChange={(e) => {
-                        const ref =
-                          props.signals[Number(e.currentTarget.value)];
-                        if (ref)
-                          d.change(i, {
-                            ...panel(),
-                            property_id: ref.id,
-                            version: ref.version,
-                          });
-                      }}
-                    >
-                      <Show when={position() < 0}>
-                        <option value="-1">
-                          {panel().property_id} · v{panel().version}{' '}
-                          (unsupported)
-                        </option>
-                      </Show>
-                      <For each={props.signals}>
-                        {(ref, j) => (
-                          <option value={j()} selected={position() === j()}>
-                            {ref.id} · v{ref.version}
-                          </option>
-                        )}
-                      </For>
-                    </select>
-                  </label>
+                  <Show
+                    when={d.equipment()}
+                    fallback={
+                      <label>
+                        Signal
+                        <select
+                          aria-label={title + ' signal'}
+                          disabled={d.locked()}
+                          value={position()}
+                          onChange={(e) => {
+                            const ref =
+                              props.signals[Number(e.currentTarget.value)];
+                            if (ref)
+                              d.change(i, {
+                                ...panel(),
+                                property_id: ref.id,
+                                version: ref.version,
+                              });
+                          }}
+                        >
+                          <Show when={position() < 0}>
+                            <option value="-1">
+                              {panel().property_id} · v{panel().version}{' '}
+                              (unsupported)
+                            </option>
+                          </Show>
+                          <For each={props.signals}>
+                            {(ref, j) => (
+                              <option value={j()} selected={position() === j()}>
+                                {ref.id} · v{ref.version}
+                              </option>
+                            )}
+                          </For>
+                        </select>
+                      </label>
+                    }
+                  >
+                    <SignalFields
+                      panel={panel()}
+                      title={title}
+                      locked={d.locked()}
+                      change={(value) => d.change(i, value)}
+                    />
+                  </Show>
                   <label>
                     Width
                     <select

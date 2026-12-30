@@ -44,4 +44,11 @@ Schema 3 repeats one panel group for up to eight ordered outgoing relationship t
 
 Historical checks show metadata only. At current time, request telemetry only after a compatible result and with independent access. Withhold values outside the installation or binding interval, beyond either cutoff, with a different binding revision or with an incompatible kind or source unit. No unit conversion is implied. A denial clears the view. Compatibility is a preview result for this target and time. Publication requires independent validation.
 
-Apply migration 0080 and upgrade all readers before allowing schema 3 writes. Preserve immutable drafts and restore compatible readers on recovery. Studio support follows the viewer.
+Apply migration 0080 and upgrade all readers before allowing schema 3 writes. Preserve immutable drafts and restore compatible readers on recovery.
+
+
+## Studio equipment authoring
+
+On an empty layout choose **Use motor template** to start with four required positions, two optional positions, winding temperature and optional voltage. **Repeat over components** preserves an existing layout’s labels, order and widths and starts from the selected root type. For other properties choose a kind and enter the canonical unit, leaving it blank for a unitless signal. Verify all IDs and versions against the intended equipment model. Position order controls group order. **Return to asset layout** removes equipment requirements after confirmation. Only an explicit save creates another revision.
+
+**Preview** runs the current draft against five fixed synthetic configurations. No customer telemetry is read for these checks. Entering Studio still requires the existing tenant, catalogue and dashboard access. The replacement example switches at 12:00 UTC on 15 January 2026. **Check** followed by the equipment name uses the selected real asset and rechecks its metadata access before reporting a result. Telemetry still requires an independent grant. Reopening preview starts fresh. A blocked configuration can be saved as an editable draft. No publication or activation operation is available.

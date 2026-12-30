@@ -1,22 +1,39 @@
 import { createSignal, onCleanup } from 'solid-js';
 import type { EditorScope } from '../workspace/equipment.tsx';
 import {
-  type Definition,
   isDashboard,
   isDefinition,
+  isTemplate,
   type Panel,
+  type Requirement,
   segment,
+  type Template,
   text,
   version,
 } from '../workspace/traction-contract.ts';
+import { motorTemplate } from './synthetic.ts';
 
 export type Property = { id: string; version: number };
-export type Binding = Panel & { width: 'wide' | 'standard' };
+export type Binding = Panel & { width: 'wide' | 'standard' } & Partial<
+    Pick<Requirement, 'kind' | 'required' | 'unit'>
+  >;
+export type Equipment = Pick<
+  Template,
+  'root_type' | 'component_type' | 'roles'
+>;
+function requirements({
+  root_type,
+  component_type,
+  roles,
+}: Template): Equipment {
+  return { root_type, component_type, roles };
+}
 export type Loaded = {
   revision: number;
   title: string;
   panels: Binding[];
   signals: Property[];
+  equipment: Equipment | undefined;
 };
 
 function matches(v: unknown, ref: Property): v is Record<string, unknown> {
@@ -66,8 +83,6 @@ export async function load(
   if (doc.code === 404 && !scope.create)
     return 'No saved dashboard. Creation access is required.';
   const saved = doc.code === 200 && isDashboard(doc.value) ? doc.value : null;
-  if (saved?.definition.schema_version === 3)
-    return 'Equipment templates require a compatible Studio version.';
   const equipment = await scope.read(
     tenant(scope) +
       '/asset-types/' +
@@ -99,6 +114,10 @@ export async function load(
         ...p,
         width: p.width ?? 'standard',
       })) ?? [],
+    equipment:
+      saved?.definition.schema_version === 3
+        ? requirements(saved.definition)
+        : undefined,
     signals: data.supported_properties,
   };
 }
@@ -167,6 +186,7 @@ async function save(
 export function createDraft(scope: EditorScope, base: Loaded) {
   const [revision, setRevision] = createSignal(base.revision);
   const [title, setTitle] = createSignal(base.title);
+  const [equipment, configure] = createSignal(base.equipment);
   const [panels, setPanels] = createSignal(base.panels);
   const [phase, setPhase] = createSignal<
     'ready' | 'saving' | 'retry' | 'conflict'
@@ -174,11 +194,16 @@ export function createDraft(scope: EditorScope, base: Loaded) {
   const [notice, setNotice] = createSignal('');
   const controller = new AbortController();
   onCleanup(() => controller.abort());
-  const definition = (): Definition => ({
-    schema_version: 2,
+  const definition = () => ({
+    schema_version: equipment() ? 3 : 2,
     title: title(),
+    ...equipment(),
     panels: panels(),
   });
+  const template = () => {
+    const doc = definition();
+    return isTemplate(doc) ? doc : undefined;
+  };
   const json = () => JSON.stringify(definition());
   const [original, remember] = createSignal(json());
   const dirty = () => original() !== json();
@@ -189,6 +214,28 @@ export function createDraft(scope: EditorScope, base: Loaded) {
     if (!text(title()))
       return 'Enter a title of 1–128 characters without surrounding spaces.';
     if (!panels().length) return 'Add a signal to start the dashboard.';
+    const group = equipment();
+    if (group) {
+      if (!isProperty(group.root_type) || !isProperty(group.component_type))
+        return 'Check type IDs and versions.';
+      if (
+        !group.roles.length ||
+        group.roles.length > 8 ||
+        !group.roles.some((r) => r.required)
+      )
+        return 'Choose 1–8 positions with at least one required.';
+      if (
+        !group.roles.every(isProperty) ||
+        new Set(group.roles.map((r) => r.id)).size !== group.roles.length
+      )
+        return 'Use distinct position IDs and positive versions.';
+      if (group.roles.length * panels().length > 80)
+        return 'Reduce the group to at most 80 expanded panels.';
+      if (panels().some((p) => !p.kind))
+        return 'Choose a value kind and check the unit for each new signal.';
+      if (!template())
+        return 'Check labels, property IDs, versions, kinds and units.';
+    }
     if (!isDefinition(definition()))
       return 'Check panel labels and signals. Labels need 1–128 characters without surrounding spaces.';
     if (new TextEncoder().encode(json()).length > 32768)
@@ -254,7 +301,60 @@ export function createDraft(scope: EditorScope, base: Loaded) {
     setPhase('retry');
     setNotice('Save unconfirmed. Retry the same revision or reload latest.');
   }
+  function repeat() {
+    if (locked() || equipment()) return;
+    if (!panels().length) {
+      configure(requirements(motorTemplate));
+      setPanels(motorTemplate.panels.map((p) => ({ ...p })));
+      if (title() === 'Traction monitoring') setTitle(motorTemplate.title);
+    } else {
+      configure({
+        ...requirements(motorTemplate),
+        root_type: scope.asset.asset_type,
+      });
+      setPanels(
+        panels().map((p) => {
+          const pin = motorTemplate.panels.find(
+            (q) => q.property_id === p.property_id && q.version === p.version,
+          );
+          return {
+            ...p,
+            required: pin?.required ?? true,
+            unit: pin?.unit ?? '',
+            ...(pin ? { kind: pin.kind } : {}),
+          };
+        }),
+      );
+    }
+    setNotice('Review position types, signal kinds and units before saving.');
+  }
+  function update(group: Equipment) {
+    if (!locked() && equipment()) {
+      configure(group);
+      setNotice('');
+    }
+  }
+  function simple() {
+    if (locked() || !equipment()) return;
+    configure(undefined);
+    setPanels(
+      panels().map(({ label, property_id, version, width }) => ({
+        label,
+        property_id,
+        version,
+        width,
+      })),
+    );
+    setNotice(
+      'Panels now follow the selected asset. Saving a new revision preserves the prior version.',
+    );
+  }
   return {
+    equipment,
+    template,
+    repeat,
+    update,
+    simple,
     panels,
     title,
     rename: (v: string) => {
