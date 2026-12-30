@@ -2,11 +2,11 @@ import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-// fleetiq-platform ce01e285d7d92bb35c14709090cc7aa39c62314b contracts/http/dist/openapi.json
+// fleetiq-platform 786275580454ed45adc1f6225a1d667755ddb3d1 contracts/http/dist/openapi.json
 const bytes = readFileSync(process.argv[2]);
 assert.equal(
   createHash('sha256').update(bytes).digest('hex'),
-  'e4bdd0a5f5a74d6c945d2c385bfec3ba847a44e067706cec42beb746701d7e98',
+  '07d3996a6c25e652babbcca886748efe5dd02702c35b37d2ede5aea7b213f85d',
   'Review platform changes before repinning',
 );
 const { paths, components } = JSON.parse(bytes);
@@ -60,6 +60,7 @@ assert.deepEqual(
     '#/components/schemas/DashboardDefinitionV1',
     '#/components/schemas/DashboardDefinitionV2',
     '#/components/schemas/DashboardDefinitionV3',
+    '#/components/schemas/DashboardDefinitionV4',
   ],
 );
 for (const version of [1, 2, 3]) {
@@ -126,5 +127,26 @@ assert.deepEqual(schemas.TelemetryFrame.required, [
   'revision',
   'pending',
   'series',
+]);
+assert.deepEqual(schemas.DashboardDefinitionV4.required, [
+  'schema_version',
+  'layout',
+  'views',
+  'instructions',
+  'alerts',
+]);
+assert.deepEqual(schemas.DashboardPlainView.properties.type.enum, [
+  'value',
+  'time_series',
+  'status',
+  'table',
+  'timeline',
+]);
+assert.deepEqual(schemas.DashboardGauge.required, [
+  'type',
+  'min',
+  'warning',
+  'critical',
+  'max',
 ]);
 console.log('Verified pinned FleetIQ HTTP contract');

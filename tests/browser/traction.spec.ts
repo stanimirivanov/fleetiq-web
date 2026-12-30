@@ -708,3 +708,107 @@ function equipmentFrame(q: Query) {
   });
   return { ...frame, series };
 }
+
+const catalogueViews = [
+  { type: 'time_series' },
+  { type: 'gauge', min: -20, warning: 80, critical: 110, max: 150 },
+  { type: 'table' },
+  { type: 'timeline' },
+  { type: 'status' },
+  { type: 'value' },
+];
+function catalogueDoc(alerts = false) {
+  return {
+    ...doc,
+    definition: {
+      schema_version: 4,
+      views: catalogueViews,
+      instructions: '<img src=x> Check receipt time',
+      alerts,
+      layout: {
+        schema_version: 2,
+        title: 'Traction monitoring',
+        panels: catalogueViews.map((v) => ({
+          ...panels[0],
+          label: v.type,
+          width: v.type === 'time_series' ? 'wide' : 'standard',
+        })),
+      },
+    },
+  };
+}
+test('catalogue renders safe text, exact evidence, shared cursor and accessible bands', async ({
+  page,
+}) => {
+  await setup(page);
+  await page.route(saved, (r) => r.fulfill({ json: catalogueDoc() }));
+  await page.route(grouped, (r) =>
+    r.fulfill({ json: frameFor(r.request().postDataJSON()) }),
+  );
+  await open(page);
+  await expect(page.getByText('<img src=x> Check receipt time')).toBeVisible();
+  await expect(page.locator('.instructions img')).toHaveCount(0);
+  await expect(page.getByText('Critical', { exact: true })).toBeVisible();
+  await expect(page.getByRole('table')).toContainText('118.00000000000000001');
+  await expect(page.getByText(/✓ good/)).toBeVisible();
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('slider', { name: 'Review time' }).press('ArrowLeft');
+  await expect(
+    page.getByRole('img', { name: /Temperature range|Signal range/ }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(page.getByText('Paused', { exact: true })).toBeVisible();
+  if (process.env.CAPTURE)
+    await page.screenshot({
+      path: process.env.CAPTURE + '/catalogue.png',
+      fullPage: true,
+    });
+  await page
+    .getByRole('button', { name: 'Use dark theme', exact: true })
+    .click();
+  await page.setViewportSize({ width: 378, height: 800 });
+  await expect
+    .poll(() => page.evaluate(() => document.body.scrollWidth))
+    .toBeLessThanOrEqual(378);
+});
+
+test('table pages preserve equal timestamps and a decimal just below the critical band', async ({
+  page,
+}) => {
+  await setup(page);
+  await page.route(saved, (r) => r.fulfill({ json: catalogueDoc() }));
+  await page.route(grouped, (r) => {
+    const q = r.request().postDataJSON() as Query;
+    const frame = frameFor(q);
+    if (q.mode.type === 'live') return r.fulfill({ json: frame });
+    const changes = Array.from({ length: 5 }, (_, i) => ({
+      ...snapshot().items[0]?.change,
+      interpretation: 'v1.abcdef' + i,
+      value: {
+        kind: 'decimal',
+        value: i === 0 ? '109.99999999999999999999' : String(109 - i),
+      },
+    }));
+    const series = frame.series.map((s) => ({
+      ...s,
+      samples: 5,
+      changes,
+      buckets: s.buckets.map((b) =>
+        'count' in b && b.count
+          ? { ...b, count: 5, min: '105', max: '109.99999999999999999999' }
+          : b,
+      ),
+    }));
+    return r.fulfill({ json: { ...frame, series } });
+  });
+  await open(page);
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await expect(page.getByText('Warning', { exact: true })).toBeVisible();
+  const table = page
+    .locator('article')
+    .filter({ has: page.getByRole('table') });
+  await expect(table.getByRole('row')).toHaveCount(5);
+  await table.getByRole('button', { name: 'Older' }).press('Enter');
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await expect(table.getByRole('table')).toContainText('105 °C');
+});

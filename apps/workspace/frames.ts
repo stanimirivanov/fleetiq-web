@@ -173,6 +173,14 @@ function decodeSeries(
   const readings = changes.map((change: unknown) => {
     const reading = readChange(change, c.asset, c.panel, evaluated);
     valid(reading);
+    valid(
+      change &&
+        typeof change === 'object' &&
+        'value' in change &&
+        record(change.value, 2) &&
+        change.value.kind === kind &&
+        reading.unit === unit,
+    );
     if (expected && !readChange(change, c.asset, c.panel, evaluated, expected))
       mismatch = true;
     const time = BigInt(reading.time);
@@ -186,6 +194,7 @@ function decodeSeries(
   });
   if (mismatch)
     return {
+      numeric: false,
       coverage: 'mismatch',
       samples: 0,
       filtered: 0,
@@ -194,6 +203,7 @@ function decodeSeries(
       buckets: [],
     };
   return {
+    numeric: kind === 'integer' || kind === 'decimal',
     coverage,
     samples,
     filtered,

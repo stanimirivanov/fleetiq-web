@@ -506,3 +506,43 @@ test('manage position order, sensor requirements and layout conversion without l
   await expect(page.getByLabel('Position 1 ID')).toHaveCount(0);
   await expect(button('Save revision 1')).toBeEnabled();
 });
+
+test('catalogue settings follow reordered signals and survive save and reopen', async ({
+  page,
+}) => {
+  let stored: ReturnType<typeof saved> | undefined;
+  await page.route(path, (r) =>
+    r.fulfill(stored ? { json: stored } : { status: 404 }),
+  );
+  await page.route(write, (r) => {
+    stored = saved(r.request().postDataJSON());
+    return r.fulfill({ json: { revision: 1 } });
+  });
+  await open(page);
+  await page.getByRole('button', { name: 'Add Motor temperature' }).click();
+  await page.getByLabel('Panel 1 view').selectOption('gauge');
+  await page.getByLabel('Panel 1 warning').fill('98');
+  await expect(
+    page.getByRole('button', { name: 'Save revision 1' }),
+  ).toBeDisabled();
+  await page.getByLabel('Panel 1 warning').fill('75');
+  await page.getByLabel('Instructions').fill('<img src=x> Check oil');
+  await page.getByLabel('Include alert list').check();
+  await page.getByRole('button', { name: 'Add Supply voltage' }).click();
+  await page.getByRole('button', { name: 'Move panel 1 later' }).press('Enter');
+  await page.getByRole('button', { name: 'Save revision 1' }).click();
+  await expect(
+    page.getByText('Saved revision 1.', { exact: true }),
+  ).toBeVisible();
+  expect(stored?.definition).toMatchObject({
+    schema_version: 4,
+    alerts: true,
+    views: [{ type: 'value' }, { type: 'gauge', warning: 75 }],
+  });
+  await page.getByText('Back to equipment').click();
+  await page
+    .getByRole('button', { name: 'Design traction for Unit north' })
+    .click();
+  await expect(page.getByLabel('Panel 2 warning')).toHaveValue('75');
+  await expect(page.getByLabel('Include alert list')).toBeChecked();
+});

@@ -1,6 +1,7 @@
 /** @jsxImportSource solid-js */
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import type { EditorScope } from '../workspace/equipment.tsx';
+import { CoordinatedView } from '../workspace/monitor.tsx';
 import { DashboardPanels } from '../workspace/traction.tsx';
 import { text } from '../workspace/traction-contract.ts';
 import { createDraft, type Loaded, load } from './document.ts';
@@ -176,6 +177,26 @@ function Editor(props: {
               </Show>
               <Layout draft={d} signals={props.data.signals} />
             </div>
+            <div class="row presentation">
+              <label>
+                Instructions
+                <input
+                  disabled={d.locked()}
+                  value={d.instructions()}
+                  placeholder="Optional plain text"
+                  onInput={(e) => d.instruct(e.currentTarget.value)}
+                />
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  disabled={d.locked()}
+                  checked={d.alerts()}
+                  onChange={(e) => d.include(e.currentTarget.checked)}
+                />{' '}
+                Include alert list
+              </label>
+            </div>
           </>
         }
       >
@@ -199,14 +220,42 @@ function Editor(props: {
           </div>
           <div classList={{ narrow: narrow() }}>
             <Show
-              when={d.template()}
+              when={props.scope.telemetry && d.catalogue()}
               keyed
               fallback={
-                <DashboardPanels {...props.scope} panels={d.panels()} />
+                <>
+                  <Show when={d.catalogue()}>
+                    {(v) => (
+                      <p class="instructions">
+                        {v().instructions} · Telemetry access required for view
+                        preview
+                      </p>
+                    )}
+                  </Show>
+                  <Show
+                    when={d.template()}
+                    keyed
+                    fallback={
+                      <DashboardPanels {...props.scope} panels={d.panels()} />
+                    }
+                  >
+                    {(template) => (
+                      <TemplatePreview
+                        template={template}
+                        scope={props.scope}
+                      />
+                    )}
+                  </Show>
+                </>
               }
             >
-              {(template) => (
-                <TemplatePreview template={template} scope={props.scope} />
+              {(v) => (
+                <CoordinatedView
+                  scope={props.scope}
+                  definition={v.layout}
+                  catalogue={v}
+                  close={() => show(false)}
+                />
               )}
             </Show>
           </div>
