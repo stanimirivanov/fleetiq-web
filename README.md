@@ -37,4 +37,6 @@ Follow the [traction setup and access requirements](docs/architecture/browser-co
 
 Choose a tenant, follow **Open Studio** and select the tenant again. Choose **Design** beside the equipment to use for preview. Add signals, rename panels and set their width. Drag a panel by its number or use the arrow buttons to reorder it. Check the preview and save the revision. Return to the workspace and reopen **Traction** to see the saved draft.
 
+For a reusable layout, choose **Use motor template** on an empty draft or **Repeat over components** on an existing layout. [Configure the position types and signal requirements](docs/architecture/browser-contract.md#studio-equipment-authoring). Preview the synthetic targets before checking selected equipment. Use **Check another time** to inspect installations at a specific UTC instant and recorded cutoff. Run `pnpm qualify` as described in the [connected qualification guide](docs/architecture/qualification.md#m04-equipment-template-evidence).
+
 The traction draft is shared across the tenant. Choose a different preview asset by returning to equipment. Save before switching tenants, refreshing tenant grants or signing out. Unsaved changes exist only in the open editor.

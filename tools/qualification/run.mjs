@@ -115,7 +115,7 @@ try {
   await exercise(
     browser,
     origin,
-    () => {
+    (motors = false) => {
       stage = 'synthetic history';
       docker(
         [
@@ -130,7 +130,12 @@ try {
           'ON_ERROR_STOP=1',
         ],
         {},
-        readFileSync(new URL('./traction.sql', import.meta.url)),
+        readFileSync(
+          new URL(
+            motors ? './equipment.sql' : './traction.sql',
+            import.meta.url,
+          ),
+        ),
       );
       stage = 'current projection';
       run(binary, ['rebuild-current'], {
@@ -142,7 +147,11 @@ try {
       });
       stage = 'dashboard journey';
     },
-    process.argv.includes('--studio'),
+    process.argv.includes('--equipment')
+      ? 'equipment'
+      : process.argv.includes('--studio')
+        ? 'studio'
+        : 'viewer',
   );
   console.log('Qualification passed');
 } catch (error) {
