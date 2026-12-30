@@ -35,6 +35,17 @@ assert.ok(schemas.TenantAction.enum.includes('metadata.read'));
 assert.ok(paths['/api/v1/me/tenants'].get.responses[200]);
 assert.ok(paths['/api/v1/tenants/{tenant_id}/assets'].get.responses[403]);
 
+for (const endpoint of ['asset-types/{type_id}', 'properties/{property_id}']) {
+  assert.ok(
+    paths['/api/v1/tenants/{tenant_id}/' + endpoint + '/versions/{version}'].get
+      .responses[200],
+  );
+}
+assert.ok(
+  schemas.AssetTypeDefinition.required.includes('supported_properties'),
+);
+assert.deepEqual(schemas.PropertyReference.required, ['id', 'version']);
+assert.ok(schemas.PropertyDefinition.required.includes('canonical_unit'));
 const dash = '/api/v1/tenants/{tenant_id}/dashboards/{dashboard_id}';
 assert.equal(paths[dash].get.operationId, 'getLatestDashboard');
 assert.ok(paths[dash + '/revisions/{revision}'].put.responses[409]);

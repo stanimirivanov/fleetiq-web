@@ -1,10 +1,22 @@
 /** @jsxImportSource solid-js */
 
-import { createSignal, For, Show } from 'solid-js';
+import { type Component, createSignal, For, Show } from 'solid-js';
 import { createCatalogue } from './catalogue.ts';
 import type { Asset } from './contract.ts';
 import { Traction } from './traction.tsx';
-export function Catalogue(props: { end: number; expire: () => void }) {
+import type { Scope } from './traction-controller.ts';
+export type EditorScope = Scope & {
+  create: boolean;
+  edit: boolean;
+  expire: () => void;
+  close: () => void;
+};
+export type Designer = Component<EditorScope>;
+export function Catalogue(props: {
+  end: number;
+  expire: () => void;
+  designer: Designer | undefined;
+}) {
   const c = createCatalogue(props.expire);
   const [picked, pick] = createSignal<Asset>();
   const canOpen = () => c.selected()?.actions.includes('dashboards.read');
@@ -19,9 +31,27 @@ export function Catalogue(props: { end: number; expire: () => void }) {
     <section class="catalogue">
       <div class="row heading">
         <div>
-          <span class="eyebrow">Operations workspace</span>
-          <h1>Equipment</h1>
+          <span class="eyebrow">
+            {props.designer ? 'Dashboard Studio' : 'Operations workspace'}
+          </span>
+          <h1>
+            {props.designer && current() ? 'Dashboard Studio' : 'Equipment'}
+          </h1>
         </div>
+        <Show
+          when={props.designer}
+          fallback={
+            <Show when={canOpen() && allowed()}>
+              <a class="app-link" href="/studio/">
+                Open Studio ↗
+              </a>
+            </Show>
+          }
+        >
+          <a class="app-link" href="/">
+            Return to workspace
+          </a>
+        </Show>
         <div class="expiry">
           Session ends{' '}
           <time dateTime={new Date(props.end).toISOString()}>
@@ -139,10 +169,10 @@ export function Catalogue(props: { end: number; expire: () => void }) {
                               <button
                                 class="traction-link"
                                 type="button"
-                                aria-label={`Open traction for ${asset.name}`}
+                                aria-label={`${props.designer ? 'Design' : 'Open'} traction for ${asset.name}`}
                                 onClick={() => pick(asset)}
                               >
-                                Traction →
+                                {props.designer ? 'Design' : 'Traction'} →
                               </button>
                             </td>
                           </Show>
@@ -186,17 +216,36 @@ export function Catalogue(props: { end: number; expire: () => void }) {
             </>
           }
         >
-          {(asset) => (
-            <Traction
-              asset={asset}
-              read={c.read}
-              denied={c.denied}
-              telemetry={
-                c.selected()?.actions.includes('telemetry.read') ?? false
-              }
-              close={() => pick(undefined)}
-            />
-          )}
+          {(asset) =>
+            props.designer ? (
+              <props.designer
+                asset={asset}
+                read={c.read}
+                denied={c.denied}
+                expire={props.expire}
+                create={
+                  c.selected()?.actions.includes('dashboards.create') ?? false
+                }
+                edit={
+                  c.selected()?.actions.includes('dashboards.edit') ?? false
+                }
+                telemetry={
+                  c.selected()?.actions.includes('telemetry.read') ?? false
+                }
+                close={() => pick(undefined)}
+              />
+            ) : (
+              <Traction
+                asset={asset}
+                read={c.read}
+                denied={c.denied}
+                telemetry={
+                  c.selected()?.actions.includes('telemetry.read') ?? false
+                }
+                close={() => pick(undefined)}
+              />
+            )
+          }
         </Show>
       </div>
     </section>

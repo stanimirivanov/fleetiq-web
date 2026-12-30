@@ -23,12 +23,18 @@ Check the specification with `node --test tools/docs.test.mjs` on Node 24.
 
 ## Run the workspace
 
-Use Node 24, Corepack and the pinned pnpm. Run `pnpm install --frozen-lockfile` and `pnpm dev`. For the production artifact run `pnpm build`, then `pnpm preview`. Only `apps/workspace/dist` belongs in Web delivery. The build rejects evaluation and scenario imports and scans emitted files.
+Use Node 24, Corepack and the pinned pnpm. Run `pnpm install --frozen-lockfile` and `pnpm dev`. For the production artifact run `pnpm build`, then `pnpm preview`. The viewer lives in `apps/workspace/dist`. The separately built Studio lives in `apps/studio/dist`. Serve both as described in the [browser contract](docs/architecture/browser-contract.md#dashboard-studio). The build rejects evaluation and scenario imports and scans emitted files.
 
-For a full local check install Chromium via `pnpm exec playwright install --with-deps chromium --only-shell` and run `pnpm verify`. This runs documentation, lint, type, unit, both comparison journeys, the production build and workspace browser checks. Run `pnpm measure` separately to repeat the [technology decision](docs/architecture/decisions/0002-framework.md).
+For a full local check install Chromium via `pnpm exec playwright install --with-deps chromium --only-shell` and run `pnpm verify`. This runs documentation, lint, type, unit, both comparison journeys, both production builds and their browser checks. Run `pnpm measure` separately to repeat the [technology decision](docs/architecture/decisions/0002-framework.md).
 
 With a [connected platform](docs/architecture/browser-contract.md), an anonymous session offers sign-in. A standalone preview requires a platform to complete authentication. Use Tab and Enter to change theme and reload to verify the preference. The browser suite exercises all five target sizes. Use the evaluation previews for synthetic traction data. Production routing and rollout remain with deployment.
 
 ## Open a saved dashboard
 
 Follow the [traction setup and access requirements](docs/architecture/browser-contract.md#saved-traction-dashboard). Sign in, choose the tenant and open **Traction** beside an asset. The dashboard displays the latest saved revision and the platform’s current property snapshots. Use **Refresh dashboard** to update both.
+
+## Design a dashboard
+
+Choose a tenant, follow **Open Studio** and select the tenant again. Choose **Design** beside the equipment to use for preview. Add signals, rename panels and set their width. Drag a panel by its number or use the arrow buttons to reorder it. Check the preview and save the revision. Return to the workspace and reopen **Traction** to see the saved draft.
+
+The traction draft is shared across the tenant. Choose a different preview asset by returning to equipment. Save before switching tenants, refreshing tenant grants or signing out. Unsaved changes exist only in the open editor.

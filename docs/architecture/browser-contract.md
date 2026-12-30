@@ -23,3 +23,15 @@ With `telemetry.read`, Web requests one current snapshot per distinct property a
 Switching tenant or equipment, ending the session and returning to the equipment list dispose the view. Denied reads clear the result and recheck tenant grants. The viewer is read-only. Each snapshot has its own timestamp. Streaming and activation are separate milestones.
 
 Apply platform migration 0079 and deploy compatible readers before enabling version 2 writes. Update clients that enumerate grants before assigning the dashboard permissions. A separate HTTPS qualification covers cross-session reads. Keep the existing UI route independently selectable.
+
+## Dashboard Studio
+
+Build both artifacts with `pnpm build`. Route the workspace at `/` and Studio at `/studio/` with its compiled assets under `/studio/assets/`. The apps share the same authorized HTTPS origin, catalogue, session controls and panel renderer. The workspace bundle excludes the editor. Each app makes a fresh session check and requires explicit tenant and equipment selection. Sign-in still returns to the workspace. Development uses `pnpm dev:studio` for the separate Studio entry.
+
+Opening Studio from the workspace requires `metadata.read` and `dashboards.read` for the selected tenant. The equipment type supplies exact supported signal references. Filter by identifier. The browser requests descriptive names and units for up to eight visible references at a time with four concurrent requests. If details are unavailable, it retains the exact identifier. A 403 clears the view. A preview of real observations also requires `telemetry.read`. Without it the preview shows placeholders. Each preview opens a new snapshot.
+
+A missing traction draft can be created with `dashboards.create`. Existing drafts require `dashboards.edit` to change. Validate the title, panel labels, exact signal versions, width and order before saving. Keep 1–20 panels within 32 KiB. Legacy widths become explicit only on a changed save. Existing references outside the preview asset's type stay visible as unsupported. Saving changes the latest tenant draft. The editor does not publish or activate anything.
+
+Use a same-origin JSON PUT with the CSRF marker for the next exact revision. Accept only a matching receipt. An uncertain result locks the draft for an identical retry or explicit reload. A conflict preserves the local draft until the author discards it. Changing tenant, refreshing tenant access, session loss and denied requests dispose the editor. An interrupted save may still have reached the server. Reopen the dashboard to confirm. Keep drafts and readings out of browser storage and URLs.
+
+Deploy the compatible viewer before permitting Studio writes. Withdraw Studio routing and restore the last compatible viewer to recover. Preserve the platform revision stream. Routing, installed authentication and release admission belong to deployment.
