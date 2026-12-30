@@ -10,14 +10,27 @@
   "scripts": {
     "check": "node --test tools/docs.test.mjs && biome ci . && pnpm typecheck && pnpm test",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --exclude tools/docs.test.mjs",
-    "fleet": "node scenarios/replay.ts"
+    "test": "vitest run --exclude tools/docs.test.mjs --exclude tests/browser/compare.spec.ts",
+    "fleet": "node scenarios/replay.ts",
+    "build:labs": "vite build evaluations/react && vite build evaluations/solid",
+    "browser": "playwright test",
+    "compare": "pnpm build:labs && pnpm browser",
+    "measure": "pnpm build:labs && node tools/measure.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
+    "@playwright/test": "1.65.1",
     "@types/node": "24.19.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "solid-js": "1.9.18",
     "typescript": "7.0.2",
+    "uplot": "1.6.32",
     "vite": "8.3.8",
+    "vite-plugin-solid": "2.11.17",
     "vitest": "5.1.0"
   }
 }
