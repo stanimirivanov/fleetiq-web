@@ -6,7 +6,7 @@ The opt-in test runs the production Web builds against a real platform process a
 
 Use an isolated Linux development host with a local Docker Engine on the standard Unix socket, OpenSSL, NSS `certutil`, Node 24, Corepack and the platform Rust toolchain. The test binds ephemeral loopback ports and provides a synthetic account chooser. Keep this environment private. The identity fixture has an in-memory adapter and intentionally short lifetimes.
 
-1. Prepare a clean [platform revision](https://github.com/stanimirivanov/fleetiq-platform/commit/cbc605b515b61973622afe3270e9511a88330fe5). Build `cargo build --locked --bin fleetiq-server` there. Set `FLEETIQ_TEST_SERVER` to the absolute path of the resulting executable.
+1. Prepare a clean [platform revision](https://github.com/stanimirivanov/fleetiq-platform/commit/ce01e285d7d92bb35c14709090cc7aa39c62314b). Build `cargo build --locked --bin fleetiq-server` there. Set `FLEETIQ_TEST_SERVER` to the absolute path of the resulting executable.
 2. In Web, run `node tools/check-contract.mjs /path/to/platform/contracts/http/dist/openapi.json`. Review the [consumer contract](browser-contract.md) if the pin differs.
 3. Run `pnpm install --frozen-lockfile`, `pnpm exec playwright install --with-deps chromium --only-shell` and `pnpm verify`. Preload the exact PostgreSQL image below. The runner refuses to pull another image.
 4. Run `pnpm qualify`. This builds both apps once, checks the legacy authoring API and viewer, then runs the Studio and equipment exercises in fresh installations. Each process creates a temporary CA, separate browser home and trust database, temporary issuer keys and credentials, a loopback gateway, a local platform and an empty tmpfs-backed database. It bootstraps the installer, then uses authenticated HTTP for provisioning. Chromium uses normal certificate verification. Check all three cleanup lines and the final exit code. After an abnormal host interruption, inspect remaining temporary resources for this particular run before removal.
@@ -17,9 +17,83 @@ docker pull postgres@sha256:1a0c23d53c1ad77468c8653fa6eed4f4105cfbef9e6f027bc1df
 
 The runner supplies a fresh database URL and generated settings directly to child processes. It needs no user account, existing identity provider or customer data. It reports stages and counts. Keep credentials, authorization URLs, cookies, browser traces and database contents out of results.
 
+## M05 coordinated telemetry evidence
+
+[Issue 39](https://github.com/stanimirivanov/fleetiq-web/issues/39) exercised
+[the production builds at 657be23](https://github.com/stanimirivanov/fleetiq-web/tree/657be23408d6515e3a3cb0172e4199e77f935cb2/apps)
+against [platform ce01e28](https://github.com/stanimirivanov/fleetiq-platform/commit/ce01e285d7d92bb35c14709090cc7aa39c62314b).
+The three HTTPS journeys passed and removed their disposable databases and
+browser trust stores. Repeat the connected monitor and load checks with
+`node tools/qualification/run.mjs --equipment` after building both applications.
+
+### Connected viewer
+
+- LOC-417 resolved 12 signals in one frame. **Pause** selected a common empty
+  interval. Every panel withheld current values. Selecting [500, 1101) ms
+  since the Unix epoch showed 87 degC with a 900 ms receipt offset.
+- The [delayed fixture](../../tools/qualification/delayed.sql) inserted 176
+  earlier observations and rebuilt current state while the view was paused.
+  The view held its selection. Zooming to [800, 1101) returned the newest
+  170 of 177 interpretations with incomplete coverage. The next zoom to
+  [950, 1101) returned all 127 matches and reported the projection restart.
+  The uncertain 92 degC reading remained inspectable at 1090 ms with a
+  2010 ms receipt offset. It was excluded from the maximum of 87 degC.
+- The [journey](../../tools/qualification/monitor.mjs) dropped one request
+  through Playwright. The viewer removed readings, recovered the paused
+  millisecond automatically and resumed live at 87 degC. Revoking telemetry
+  independently produced 403 and removed the monitor.
+- LOC-420 switched motors at 12:00 UTC on 15 January 2026. A window crossing
+  that instant showed the predecessor and the clipping boundary. The 99 degC
+  sample from before installation stayed hidden.
+
+### Local load
+
+A Linux host with an Intel Core i7-12800H, 20 logical CPUs and 30 GiB of RAM
+ran Node 24.22.3, pnpm 12.16.1, Chromium 159.0.8154.6, PostgreSQL 18.6 in a
+temporary Docker filesystem and a locked development build with Rust debug
+information disabled. All traffic used loopback HTTPS. In one run, opening
+the live monitor took 148 ms and the two zoom actions took 217 and
+159 ms from Playwright action start through visible frame status.
+
+The [fixture](../../tools/qualification/load.sql) populated two signals on
+each of 50 additional motors with one reading per signal. The [load
+exercise](../../tools/qualification/load.mjs) used ten separate browser
+sessions for the same synthetic viewer. Each session requested the same 100
+live signals five times sequentially, then five times simultaneously. There
+was no think time. Concurrency is offered client work. Each request checked
+all 100 identities, values and event times. Timings include JSON validation
+and any retries. Percentiles use nearest ranks. Only HTTP 429 was retried,
+up to five times with exponential delays starting at 200 ms plus a per-client
+and per-request offset. This test schedule is separate from the Workspace
+retry policy.
+
+| Offered requests at once | Completed | Terminal failures | 429 responses | p50 ms | p95 ms | Maximum ms | Wall ms |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 50 | 0 | 2 | 34 | 111 | 409 | 531 |
+| 50 | 50 | 0 | 39 | 398 | 907 | 933 | 935 |
+
+Before [platform #828](https://github.com/stanimirivanov/fleetiq-platform/pull/828),
+two fresh ten-session runs each had four HTTP 500 responses in 50 reads.
+PostgreSQL cancelled the live query at the two-second deadline. One slow
+plan repeated both history and binding scans 28,000 times. Looking up
+authorized current keys first reduced each to 100 lookups in the measured
+plan. The corrected build retained the same deadlines and admission limits.
+
+This short run does not establish sustained throughput, browser rendering
+for 50 viewers, remote fleet latency or the M08 soak. Install the corrected
+server before enabling monitoring. Roll back the Web bundle first. Monitoring
+adds no migration or grants and leaves the existing UI route in place.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Server | `5d7532964a5b9bed75ced978756d29930fcbe28c01fc850445775c5e897241dd` |
+| Workspace JavaScript | `858ee352203384856f4285a9e6b23ff34e4f7bffae2df6c0e21057c1d6e61a12` |
+| Studio JavaScript | `270015d0f8abdc416a0c8058120fda2f906881561435f31105db9d29c03f9f5a` |
+| Published OpenAPI | `e4bdd0a5f5a74d6c945d2c385bfec3ba847a44e067706cec42beb746701d7e98` |
+
 ## M04 equipment template evidence
 
-[Issue 33](https://github.com/stanimirivanov/fleetiq-web/issues/33) exercises [both applications at 5d11161](https://github.com/stanimirivanov/fleetiq-web/tree/5d1116167fb94adf18a8eb869422f0bb793b4c20/apps) with the platform source in step 1, Node 24.22.3, pnpm 12.16.1, Chromium 159.0.8154.6 and PostgreSQL 18.6. The server used a locked development build with debug information disabled. Repeat just this journey after building with `node tools/qualification/run.mjs --equipment`.
+[Issue 33](https://github.com/stanimirivanov/fleetiq-web/issues/33) exercises [both applications at 5d11161](https://github.com/stanimirivanov/fleetiq-web/tree/5d1116167fb94adf18a8eb869422f0bb793b4c20/apps) with the [M04 platform](https://github.com/stanimirivanov/fleetiq-platform/commit/43445e23a54ff8e9e4f4e8767902414d5f79ae77), Node 24.22.3, pnpm 12.16.1, Chromium 159.0.8154.6 and PostgreSQL 18.6. The server used a locked development build with debug information disabled. Repeat just this journey after building with `node tools/qualification/run.mjs --equipment`.
 
 The installer provisions five locomotives, thirty physical motors, position types, installations and signal bindings through authenticated HTTP. Only the local disposable database receives [synthetic history](../../tools/qualification/equipment.sql). The real server rebuilds its current projection. A specialist without telemetry access checks the real fixture, changes a label and saves and reopens revision 1. A separate viewer uses the same revision across all targets.
 
@@ -109,4 +183,4 @@ At [deployment c2aad64](https://github.com/stanimirivanov/fleetiq-deploy/tree/c2
 2. Deployment owns optional admission and routing. Preserve the existing default root. A parallel trial can use a separate HTTPS origin with its own configured platform listener, same-origin API and registered `/api/v1/auth/callback`. The platform redirects to the root. Sharing the current listener or prefixing the entire trial requires an explicit design for origin validation, callback destination and static paths.
 3. Before admission, verify both frontends on their intended origins, session and tenant isolation, independent upgrades and rollback. Remove the trial route or restore its prior immutable artifact to recover. Keep the existing route and data intact. The platform owner must apply migration 0078 for dashboard grants, 0079 for responsive layouts and 0080 for equipment templates. Roll out compatible servers and readers before admitting Studio writes. Withdraw Studio first to recover and retain readers for all three document versions. Older clients can reject the expanded grant list. Withdraw new grants before reverting clients and preserve saved revisions. Follow the [platform rollout instructions](https://github.com/stanimirivanov/fleetiq-platform/blob/43445e23a54ff8e9e4f4e8767902414d5f79ae77/docs/operations/saved-dashboards.md).
 
-This is an isolated source qualification. Installed packaging, parallel routing, real identity infrastructure, browser coverage, load, soak and rollback belong to the deployment and M08 gates. Publishing needs separate authorization.
+This is an isolated source qualification. Installed packaging, parallel routing, real identity infrastructure, browser coverage, sustained load, soak and rollback belong to the deployment and M08 gates. Publishing needs separate authorization.

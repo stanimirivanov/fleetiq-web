@@ -115,7 +115,9 @@ try {
   await exercise(
     browser,
     origin,
-    (motors = false) => {
+    (fixture = 'traction') => {
+      if (!['traction', 'equipment', 'delayed', 'load'].includes(fixture))
+        throw Error('Unknown fixture');
       stage = 'synthetic history';
       docker(
         [
@@ -130,12 +132,7 @@ try {
           'ON_ERROR_STOP=1',
         ],
         {},
-        readFileSync(
-          new URL(
-            motors ? './equipment.sql' : './traction.sql',
-            import.meta.url,
-          ),
-        ),
+        readFileSync(new URL(`./${fixture}.sql`, import.meta.url)),
       );
       stage = 'current projection';
       run(binary, ['rebuild-current'], {

@@ -74,7 +74,11 @@ async function provision(post) {
 async function author(admin) {
   let telemetry = 0;
   admin.on('request', (req) => {
-    if (req.url().endsWith('/current')) telemetry++;
+    if (
+      req.url().endsWith('/current') ||
+      req.url().endsWith('/telemetry/query')
+    )
+      telemetry++;
   });
   await admin.reload();
   await tenant(admin).selectOption('north');
@@ -117,7 +121,7 @@ export async function qualifyEquipment({
   revoke,
 }) {
   await provision(post);
-  project(true);
+  project('equipment');
 
   console.log(
     'Provisioned five locomotive configurations, thirty motors and synthetic readings.',
