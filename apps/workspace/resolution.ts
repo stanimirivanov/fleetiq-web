@@ -4,6 +4,7 @@ import {
   Denied,
   type Edge,
   Incomplete,
+  Interrupted,
   matches,
   metadata,
   type Point,
@@ -37,6 +38,7 @@ export type Report = {
   status: 'Compatible' | 'Incompatible' | 'Unverified';
   note: string;
   positions: Position[];
+  interrupted?: boolean;
 };
 type Lookup = ReturnType<typeof metadata>;
 function attribution(
@@ -273,6 +275,7 @@ export async function resolveTemplate(
     }
     return {
       status: 'Unverified',
+      interrupted: error instanceof Interrupted,
       note:
         error instanceof Incomplete ? error.message : 'Equipment unavailable',
       positions: [],

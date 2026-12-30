@@ -1,9 +1,9 @@
 /** @jsxImportSource solid-js */
 import { createSignal, For, Index, Show } from 'solid-js';
-import type { Series } from './frames.ts';
+import { type Cell, key, type Series } from './frames.ts';
 import { createMonitor, type Range } from './monitor-state.ts';
 import { Reading } from './reading.tsx';
-import { instant, type Panel } from './traction-contract.ts';
+import { type Definition, instant } from './traction-contract.ts';
 import type { Scope } from './traction-controller.ts';
 import './monitor.css';
 
@@ -117,7 +117,11 @@ function Controls(props: { monitor: Monitor; close: () => void }) {
   );
 }
 
-function Evidence(props: { series: Series; select: (r: Range) => void }) {
+function Evidence(props: {
+  cell: Cell;
+  series: Series;
+  select: (r: Range) => void;
+}) {
   const s = () => props.series;
   return (
     <>
@@ -138,6 +142,17 @@ function Evidence(props: { series: Series; select: (r: Range) => void }) {
                 <span>
                   {utc(b.left)} to {utc(b.right)} (exclusive)
                 </span>
+                <Show when={props.cell.expected}>
+                  {(a) => (
+                    <Show when={b.left < a().start}>
+                      <span>
+                        {b.right <= a().start
+                          ? 'Outside verified interval'
+                          : 'Spans a boundary · clipped to verified interval'}
+                      </span>
+                    </Show>
+                  )}
+                </Show>
                 <b>
                   {b.count
                     ? b.min + ' – ' + b.max + ' ' + s().unit
@@ -207,11 +222,14 @@ function Evidence(props: { series: Series; select: (r: Range) => void }) {
     </>
   );
 }
-function Instrument(props: { monitor: Monitor; series: Series }) {
+function Instrument(props: { cell: Cell; monitor: Monitor; series: Series }) {
   const s = () => props.series;
   const m = props.monitor;
   return (
     <>
+      <Show when={s().filtered}>
+        <p>{s().filtered} outside verified attribution</p>
+      </Show>
       <Show when={s().coverage === 'partial'}>
         <p class="missing">
           Incomplete history · newest samples only. Zoom in for more detail.
@@ -221,13 +239,15 @@ function Instrument(props: { monitor: Monitor; series: Series }) {
         when={s().readings[0]}
         fallback={
           <p class="missing">
-            {s().coverage === 'unavailable'
-              ? 'Signal unavailable'
-              : s().coverage === 'archived'
-                ? 'History archived'
-                : m.range()
-                  ? 'No readings in this range'
-                  : 'No current reading'}
+            {s().coverage === 'mismatch'
+              ? 'Reading outside verified attribution'
+              : s().coverage === 'unavailable'
+                ? 'Signal unavailable'
+                : s().coverage === 'archived'
+                  ? 'History archived'
+                  : m.range()
+                    ? 'No readings in this range'
+                    : 'No current reading'}
           </p>
         }
       >
@@ -249,38 +269,79 @@ function Instrument(props: { monitor: Monitor; series: Series }) {
           </>
         )}
       </Show>
-      <Evidence series={s()} select={m.select} />
+      <Evidence cell={props.cell} series={s()} select={m.select} />
     </>
   );
 }
 export function CoordinatedView(props: {
   scope: Scope;
-  panels: Panel[];
+  definition: Definition;
   close: () => void;
 }) {
   let root!: HTMLElement;
-  const cells = props.panels.map((panel) => ({
-    asset: props.scope.asset,
-    panel,
-  }));
-  const m = createMonitor(props.scope, cells, () => root.clientWidth);
+  const m = createMonitor(
+    props.scope,
+    props.definition,
+    () => root.clientWidth,
+  );
   return (
     <section ref={root} aria-label="Telemetry monitor">
       <Controls monitor={m} close={props.close} />
+      <Show when={m.selection()?.point}>
+        {(p) => (
+          <p class="cutoff">
+            Equipment effective {utc(p().at)} · Known at {utc(p().known)}
+          </p>
+        )}
+      </Show>
+      <For each={m.selection()?.notices}>{(note) => <p>{note}</p>}</For>
       <div class="instruments coordinated">
-        <For each={cells}>
+        <Index each={m.selection()?.cells}>
           {(cell) => (
-            <article classList={{ wide: cell.panel.width === 'wide' }}>
-              <h3>{cell.panel.label}</h3>
-              <code>
-                {cell.panel.property_id} · v{cell.panel.version}
-              </code>
-              <Show when={m.series(cell)}>
-                {(series) => <Instrument monitor={m} series={series()} />}
-              </Show>
-            </article>
+            <Show when={key(cell())} keyed>
+              {(_identity) => (
+                <article classList={{ wide: cell().panel.width === 'wide' }}>
+                  <Show when={cell().role}>
+                    <span class="eyebrow">
+                      {cell().role} · {cell().asset.id}
+                    </span>
+                  </Show>
+                  <h3>{cell().panel.label}</h3>
+                  <code>
+                    {cell().panel.property_id} · v{cell().panel.version}
+                  </code>
+                  <Show when={cell().handover}>
+                    {(h) => (
+                      <p>
+                        Replaced {h().previous} at {utc(h().at)}
+                      </p>
+                    )}
+                  </Show>
+                  <Show when={cell().expected}>
+                    {(a) => (
+                      <>
+                        <p>
+                          Binding {a().binding} · Revision {a().revision}
+                        </p>
+                        <Show when={(m.range()?.start ?? Infinity) < a().start}>
+                          <p>
+                            Window clipped at {utc(a().start)} · Installation or
+                            binding changed
+                          </p>
+                        </Show>
+                      </>
+                    )}
+                  </Show>
+                  <Show when={m.series(cell())}>
+                    {(series) => (
+                      <Instrument cell={cell()} monitor={m} series={series()} />
+                    )}
+                  </Show>
+                </article>
+              )}
+            </Show>
           )}
-        </For>
+        </Index>
       </div>
     </section>
   );

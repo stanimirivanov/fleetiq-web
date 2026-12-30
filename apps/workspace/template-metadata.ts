@@ -19,6 +19,7 @@ export type Binding = Revision & {
 };
 
 export class Incomplete extends Error {}
+export class Interrupted extends Incomplete {}
 export class Denied extends Error {}
 export function object(x: unknown): x is Record<string, unknown> {
   return !!x && typeof x === 'object' && !Array.isArray(x);
@@ -62,6 +63,11 @@ export function metadata(scope: Scope, point: Point, signal: AbortSignal) {
     if (cache.has(path)) return cache.get(path);
     const response = await scope.read(root + path, signal);
     signal.throwIfAborted();
+    if (
+      response &&
+      (response.code === 0 || response.code === 429 || response.code >= 500)
+    )
+      throw new Interrupted('Metadata unavailable');
     if (response?.code === 403) throw new Denied();
     if (response?.code === 404 && optional) {
       cache.set(path, null);

@@ -49,32 +49,34 @@ export function Traction(props: Scope & { close: () => void }) {
       </Show>
       <Show when={!board.message()}>
         <Show when={board.document()} keyed>
-          {(doc) =>
-            doc.definition.schema_version === 3 ? (
-              <TemplateView scope={props} template={doc.definition} />
-            ) : (
-              <Show
-                when={monitor()}
-                fallback={
-                  <>
+          {(doc) => (
+            <Show
+              when={monitor()}
+              fallback={
+                <>
+                  <Show when={props.telemetry}>
                     <button type="button" onClick={() => setMonitor(true)}>
                       Start live
                     </button>
+                  </Show>
+                  {doc.definition.schema_version === 3 ? (
+                    <TemplateView scope={props} template={doc.definition} />
+                  ) : (
                     <DashboardPanels
                       {...props}
                       panels={doc.definition.panels}
                     />
-                  </>
-                }
-              >
-                <CoordinatedView
-                  scope={props}
-                  panels={doc.definition.panels}
-                  close={() => setMonitor(false)}
-                />
-              </Show>
-            )
-          }
+                  )}
+                </>
+              }
+            >
+              <CoordinatedView
+                scope={props}
+                definition={doc.definition}
+                close={() => setMonitor(false)}
+              />
+            </Show>
+          )}
         </Show>
       </Show>
     </section>

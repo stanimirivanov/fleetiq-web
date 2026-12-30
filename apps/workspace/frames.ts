@@ -1,5 +1,6 @@
 import type { Asset } from './contract.ts';
 import {
+  type Attribution,
   counter,
   integer,
   type Panel,
@@ -8,22 +9,43 @@ import {
   text,
 } from './traction-contract.ts';
 
-export type Cell = { asset: Asset; panel: Panel };
+export type Cell = {
+  asset: Asset;
+  panel: Panel;
+  expected?: Attribution;
+  role?: string;
+  handover?: { previous: string; at: number };
+};
 export const key = (c: Cell) =>
   JSON.stringify([
     c.asset.tenant_id,
     c.asset.id,
     c.panel.property_id,
     c.panel.version,
+    c.expected?.binding,
+    c.expected?.revision,
+    c.expected?.start,
+    c.expected?.end,
   ]);
 export const distinct = (cells: Cell[]) => [
   ...new Map(cells.map((c) => [key(c), c])).values(),
 ];
 export function target(c: Cell) {
+  const b = c.expected;
   return {
     asset_id: c.asset.id,
     property_id: c.panel.property_id,
     version: c.panel.version,
+    ...(b
+      ? {
+          binding: {
+            id: b.binding,
+            revision: b.revision,
+            start_ms: String(b.start),
+            end_ms: b.end === null ? null : String(b.end),
+          },
+        }
+      : {}),
   };
 }
 export function columns(width: number, span: number, signals: number) {
@@ -141,10 +163,18 @@ function decodeSeries(
           (unit === null || text(unit)),
   );
   valid(Array.isArray(changes) && changes.length === Math.min(samples, 8));
+  const expected = c.expected;
+  let mismatch =
+    !!expected &&
+    !withheld &&
+    (kind !== expected.requirement.kind ||
+      unit !== (expected.requirement.unit || null));
   let last: bigint | undefined;
   const readings = changes.map((change: unknown) => {
     const reading = readChange(change, c.asset, c.panel, evaluated);
     valid(reading);
+    if (expected && !readChange(change, c.asset, c.panel, evaluated, expected))
+      mismatch = true;
     const time = BigInt(reading.time);
     valid(last === undefined || last >= time);
     valid(
@@ -154,6 +184,15 @@ function decodeSeries(
     last = time;
     return reading;
   });
+  if (mismatch)
+    return {
+      coverage: 'mismatch',
+      samples: 0,
+      filtered: 0,
+      readings: [],
+      unit: '',
+      buckets: [],
+    };
   return {
     coverage,
     samples,

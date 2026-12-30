@@ -72,3 +72,14 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.coordinated article {
+  overflow-wrap: anywhere;
+}
+.coordinated article > p,
+.cutoff {
+  font-size: 14px;
+  color: var(--muted);
+  max-width: none;
+  margin: 8px 0;
+}

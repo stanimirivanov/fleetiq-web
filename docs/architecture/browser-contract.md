@@ -85,3 +85,23 @@ two to thirty seconds. Reduce the interval or signal count if the server's
 A paused view does not poll. It rechecks access on the next read, and session
 expiry still clears the screen. A denial drops the selection. No telemetry or
 time controls persist across sessions or appear in the URL.
+
+### Monitoring a version 3 template
+
+**Start live** also supports equipment templates. The original compatibility
+inspection and Studio preview remain independent. Before each grouped read
+the viewer rechecks metadata and resolves every active position and binding.
+Live uses the Web clock at refresh start for effective time and recorded
+knowledge. A historical selection uses the last included millisecond and
+pins the metadata cutoff at selection time across retries. The platform
+reports its separate frame evaluation clock. Delayed evidence can change a
+reread. The recorded cutoff governs metadata, not a frozen telemetry archive.
+
+Incomplete, overlapping or incompatible metadata blocks the whole query.
+Optional absences stay visible. A denied read clears the selection. Only a
+temporary failure triggers automatic backoff. Exact duplicate targets share
+one series. Each eligible target carries the verified binding revision and
+intersection of installation and binding intervals. The server filters before
+aggregation. Web withholds mismatched readings, labels clipped columns and
+shows the predecessor only when adjacency is established. Select an earlier
+interval to inspect the preceding motor. No column merges two installations.
