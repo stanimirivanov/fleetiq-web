@@ -11,11 +11,14 @@ type Reader = (
   path: string,
   signal: AbortSignal,
   body?: string,
+  method?: 'POST' | 'PUT',
 ) => Promise<{ code: number; value: unknown } | undefined>;
 export type Data = NonNullable<ReturnType<typeof snapshot>>;
 export type Scope = {
   asset: Asset;
   telemetry: boolean;
+  alerts?: boolean;
+  acknowledge?: boolean;
   read: Reader;
   denied: () => void;
 };

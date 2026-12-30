@@ -1,6 +1,7 @@
 /** @jsxImportSource solid-js */
 
 import { createSignal, For, onMount, Show } from 'solid-js';
+import { Alerts } from './alerts.tsx';
 import { CoordinatedView } from './monitor.tsx';
 import { Reading } from './reading.tsx';
 import { TemplateView } from './template-view.tsx';
@@ -44,6 +45,9 @@ export function Traction(props: Scope & { close: () => void }) {
           {(doc) => <span class="revision">Revision {doc().revision}</span>}
         </Show>
       </div>
+      <Show when={!props.telemetry && board.document()?.catalogue?.alerts}>
+        <Alerts scope={props} preview={false} />
+      </Show>
       <Show when={board.message()}>
         <p role="status">{board.message()}</p>
       </Show>

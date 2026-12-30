@@ -113,3 +113,9 @@ The browser accepts schema 4 only over a closed responsive or portable layout. E
 Live shows a committed sample. Pause for a shared UTC range and move the time slider to inspect each chart's bucket. Zoom centers on the cursor when set. Blank columns contain no good samples. Numeric coordinates approximate the display only. Gauge classifications compare exact input against whole-unit display boundaries. The latest value stays labeled separately from the cursor. The table and timeline page through the newest eight exact changes returned per signal. Narrow the window for more. A busy millisecond can exceed that limit. Never infer an absence of other interpretations.
 
 Roll out platform migration 0081 and compatible readers before saving catalogue revisions. Leave the compatible reader in service if authoring is disabled.
+
+## Alert and interpretation review
+
+A dashboard can include the tenant queue. It spans all equipment, starts with pending and firing phases and pages by opaque cursor. Use Refresh to start over. The queue is current at read time even on a historical chart. It requires alerts.read independently of telemetry. Studio is read-only. Workspace also requires alerts.acknowledge for an explicit PUT against the reviewed open lifecycle version. A conflict or uncertain result requires a fresh read. Acknowledgement annotates a transition and does not change the phase, notify equipment or silence delivery.
+
+Review interpretation re-reads the exact authorized identity. Matching signal, binding, time, quality, interpretation and lineage are required. The server may withhold archived or missing evidence. Return to the same readings without changing the interval. A denied scope clears the dashboard. No private payload or causal inference is added.
