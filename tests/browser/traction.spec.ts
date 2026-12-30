@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { example, motorTemplate } from '../../scenarios/equipment.ts';
 
 const current = '**/properties/*/versions/*/current';
 const saved = '**/dashboards/traction';
@@ -365,4 +366,82 @@ test('rejects mixed widths before requesting any telemetry', async ({
   await open(page);
   await expect(page.getByText('Incompatible dashboard response')).toBeVisible();
   expect(reads).toBe(0);
+});
+
+test('resolves installed motors at both sides of replacement, withholds mismatched readings and clears denial', async ({
+  page,
+}) => {
+  const model = example('LOC-420');
+  let reads = 0;
+  let deny = false;
+  await setup(page);
+  await page.route('**/tenants/north/**', async (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname.split('/north/')[1] + url.search;
+    if (path.startsWith('assets?'))
+      return route.fulfill({
+        json: {
+          assets: [{ ...model.asset, name: 'Unit 41', tenant_id: 'north' }],
+          next_after: null,
+        },
+      });
+    if (path === 'dashboards/traction')
+      return route.fulfill({ json: { ...doc, definition: motorTemplate } });
+    if (deny) return route.fulfill({ status: 403 });
+    if (path.endsWith('/current')) {
+      reads++;
+      const [, id, , property] = path.split('/');
+      const data = snapshot(property, 1);
+      const change = data.items[0]?.change;
+      if (change)
+        Object.assign(change, {
+          asset_id: id,
+          binding_id: id + '-' + property,
+          source_unit: 'degC',
+          value: { kind: 'integer', value: '87' },
+        });
+      return route.fulfill({ json: data });
+    }
+    const response = await model.read(
+      'tenants/synthetic/' + path,
+      new AbortController().signal,
+    );
+    return route.fulfill({
+      status: response?.code ?? 500,
+      contentType: 'application/json',
+      body: JSON.stringify(response?.value).replaceAll(
+        '"synthetic"',
+        '"north"',
+      ),
+    });
+  });
+  await page.getByLabel('Tenant', { exact: true }).selectOption('south');
+  await page.getByLabel('Tenant', { exact: true }).selectOption('north');
+  await open(page);
+  const first = page.getByRole('region', { name: 'motor.1', exact: true });
+  await expect(first).toContainText(
+    'Replaced M-1 at 2026-01-15 12:00:00.000 UTC',
+  );
+  await expect(first).toContainText('M-new');
+  await expect(first.locator('article').first()).toContainText('87');
+  await expect(first.locator('article').last()).toContainText(
+    'Reading outside verified attribution',
+  );
+  expect(reads).toBe(12);
+  await page.getByText('Check another time').click();
+  await page.getByLabel('Effective time (UTC)').fill('2026-01-15T11:59:59.999');
+  await page.getByRole('button', { name: 'Check time' }).click();
+  await expect(first).toContainText('M-1');
+  await expect(first).toContainText('until 2026-01-15 12:00:00.000 UTC');
+  await expect(first).toContainText('Historical metadata only');
+  await page.getByLabel('Effective time (UTC)').fill('2026-01-15T12:00');
+  await page.getByRole('button', { name: 'Check time' }).click();
+  await expect(first).toContainText('M-new');
+  expect(reads).toBe(12);
+  if (process.env.CAPTURE)
+    await page.screenshot({ path: process.env.CAPTURE + '/time.png' });
+  deny = true;
+  await page.getByRole('button', { name: 'Use current time' }).click();
+  await expect(page.getByText(/Access denied/)).toBeVisible();
+  await expect(first).toHaveCount(0);
 });
