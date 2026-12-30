@@ -6,7 +6,7 @@ The opt-in test runs the production Web builds against a real platform process a
 
 Use an isolated Linux development host with a local Docker Engine on the standard Unix socket, OpenSSL, NSS `certutil`, Node 24, Corepack and the platform Rust toolchain. The test binds ephemeral loopback ports and provides a synthetic account chooser. Keep this environment private. The identity fixture has an in-memory adapter and intentionally short lifetimes.
 
-1. Prepare a clean [platform revision](https://github.com/stanimirivanov/fleetiq-platform/commit/08c4464fb3c497f1837b59163f70b330cc797c75). Build `cargo build --locked --bin fleetiq-server` there. Set `FLEETIQ_TEST_SERVER` to the absolute path of the resulting executable.
+1. Prepare a clean [platform revision](https://github.com/stanimirivanov/fleetiq-platform/commit/43445e23a54ff8e9e4f4e8767902414d5f79ae77). Build `cargo build --locked --bin fleetiq-server` there. Set `FLEETIQ_TEST_SERVER` to the absolute path of the resulting executable.
 2. In Web, run `node tools/check-contract.mjs /path/to/platform/contracts/http/dist/openapi.json`. Review the [consumer contract](browser-contract.md) if the pin differs.
 3. Run `pnpm install --frozen-lockfile`, `pnpm exec playwright install --with-deps chromium --only-shell` and `pnpm verify`. Preload the exact PostgreSQL image below. The runner refuses to pull another image.
 4. Run `pnpm qualify`. This builds both apps once, checks the legacy authoring API and viewer, then runs the Studio exercise in a fresh installation. Each process creates a temporary CA, separate browser home and trust database, temporary issuer keys and credentials, a loopback gateway, a local platform and an empty tmpfs-backed database. It bootstraps the installer, then uses authenticated HTTP for provisioning. Chromium uses normal certificate verification. Check both cleanup lines and the final exit code. After an abnormal host interruption, inspect remaining temporary resources for this particular run before removal.
@@ -19,7 +19,7 @@ The runner supplies a fresh database URL and generated settings directly to chil
 
 ## M03 Studio evidence
 
-[Issue 27](https://github.com/stanimirivanov/fleetiq-web/issues/27) exercised [both applications at 3659d65](https://github.com/stanimirivanov/fleetiq-web/tree/3659d6543cb36b2094a797d6456ff45208616185/apps) with the source tree from step 1, Node 24.22.3, pnpm 12.16.1, Chromium 159.0.8154.6 and PostgreSQL 18.6. The local server used a locked development build with debug information disabled. Run `node tools/qualification/run.mjs --studio` after building to repeat just the [Studio journey](../../tools/qualification/studio.mjs).
+[Issue 27](https://github.com/stanimirivanov/fleetiq-web/issues/27) exercised [both applications at 3659d65](https://github.com/stanimirivanov/fleetiq-web/tree/3659d6543cb36b2094a797d6456ff45208616185/apps) with [the M03 source tree](https://github.com/stanimirivanov/fleetiq-platform/commit/08c4464fb3c497f1837b59163f70b330cc797c75), Node 24.22.3, pnpm 12.16.1, Chromium 159.0.8154.6 and PostgreSQL 18.6. The local server used a locked development build with debug information disabled. Run `node tools/qualification/run.mjs --studio` after building to repeat just the [Studio journey](../../tools/qualification/studio.mjs).
 
 | Artifact | Local SHA-256 |
 | --- | --- |

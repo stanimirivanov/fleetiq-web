@@ -2,11 +2,11 @@ import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-// fleetiq-platform 08c4464fb3c497f1837b59163f70b330cc797c75 contracts/http/dist/openapi.json
+// fleetiq-platform 43445e23a54ff8e9e4f4e8767902414d5f79ae77 contracts/http/dist/openapi.json
 const bytes = readFileSync(process.argv[2]);
 assert.equal(
   createHash('sha256').update(bytes).digest('hex'),
-  '4162a4cd9ef5c07eedcfbbbcad57d4cec0096dcf8ff311c5e90521f6d6f5e7a9',
+  '87699ff41ffb67fa0f40fc67b79241195f03ec8153c153a2e7167103f28cbd82',
   'Review platform changes before repinning',
 );
 const { paths, components } = JSON.parse(bytes);
@@ -59,12 +59,34 @@ assert.deepEqual(
   [
     '#/components/schemas/DashboardDefinitionV1',
     '#/components/schemas/DashboardDefinitionV2',
+    '#/components/schemas/DashboardDefinitionV3',
   ],
 );
-for (const version of [1, 2]) {
+for (const version of [1, 2, 3]) {
   const schema = schemas['DashboardDefinitionV' + version];
   assert.equal(schema.properties.schema_version.const, version);
   assert.equal(schema.properties.panels.maxItems, 20);
+}
+assert.equal(schemas.DashboardDefinitionV3.properties.roles.maxItems, 8);
+assert.deepEqual(schemas.DashboardRole.required, ['id', 'version', 'required']);
+assert.deepEqual(schemas.DashboardPanelV3.required, [
+  'label',
+  'property_id',
+  'version',
+  'width',
+  'kind',
+  'unit',
+  'required',
+]);
+for (const [path, id] of [
+  ['relationships', 'listAssetRelationships'],
+  ['signal-bindings', 'listAssetSignalBindings'],
+]) {
+  assert.equal(
+    paths['/api/v1/tenants/{tenant_id}/assets/{asset_id}/' + path].get
+      .operationId,
+    id,
+  );
 }
 assert.deepEqual(schemas.DashboardPanelV2.required, [
   'label',

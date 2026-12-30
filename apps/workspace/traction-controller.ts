@@ -48,7 +48,7 @@ export function createTraction(scope: Scope) {
       return setMessage('Incompatible dashboard response');
     const doc = response.value;
     setDocument(doc);
-    if (!scope.telemetry) {
+    if (!scope.telemetry && doc.definition.schema_version !== 3) {
       setMessage('Telemetry access required');
       return;
     }

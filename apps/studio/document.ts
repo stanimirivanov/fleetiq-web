@@ -66,6 +66,8 @@ export async function load(
   if (doc.code === 404 && !scope.create)
     return 'No saved dashboard. Creation access is required.';
   const saved = doc.code === 200 && isDashboard(doc.value) ? doc.value : null;
+  if (saved?.definition.schema_version === 3)
+    return 'Equipment templates require a compatible Studio version.';
   const equipment = await scope.read(
     tenant(scope) +
       '/asset-types/' +

@@ -54,3 +54,62 @@ test('only schema 2 requires and permits explicit panel widths', () => {
     expect(isDashboard(draft(2, width))).toBe(false);
   expect(isDashboard(draft(3, 'wide'))).toBe(false);
 });
+
+test('equipment templates pin every position and signal and limit expansion', () => {
+  const definition = {
+    schema_version: 3,
+    title: 'Drive',
+    root_type: { id: 'locomotive', version: 1 },
+    component_type: { id: 'motor', version: 2 },
+    roles: [
+      { id: 'motor.1', version: 1, required: true },
+      { id: 'motor.2', version: 1, required: false },
+    ],
+    panels: [
+      {
+        label: 'Winding',
+        property_id: 'motor.temperature',
+        version: 1,
+        width: 'wide',
+        kind: 'integer',
+        unit: 'degC',
+        required: true,
+      },
+      {
+        label: 'Running',
+        property_id: 'running',
+        version: 1,
+        width: 'standard',
+        kind: 'boolean',
+        unit: '',
+        required: false,
+      },
+    ],
+  };
+  const valid = (changes: object) =>
+    isDashboard({
+      dashboard_id: 'traction',
+      revision: 4,
+      actor_id: 'A',
+      recorded_at_ms: 20,
+      definition: { ...definition, ...changes },
+    });
+  expect(valid({})).toBe(true);
+  const role = definition.roles[0];
+  for (const invalid of [
+    { roles: [] },
+    { roles: [role, role] },
+    { roles: [definition.roles[1]] },
+    { root_type: { id: '..', version: 1 } },
+    { panels: [{ ...definition.panels[0], kind: 'float' }] },
+    { panels: [{ ...definition.panels[0], unit: null }] },
+    {
+      roles: Array.from({ length: 5 }, (_, i) => ({
+        ...role,
+        id: 'motor.' + i,
+      })),
+      panels: Array(17).fill(definition.panels[0]),
+    },
+  ])
+    expect(valid(invalid)).toBe(false);
+});

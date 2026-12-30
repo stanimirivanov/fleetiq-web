@@ -6,11 +6,29 @@ export interface Panel {
   version: number;
   width?: 'standard' | 'wide';
 }
-export type Definition = {
-  schema_version: 1 | 2;
-  title: string;
-  panels: Panel[];
+export type Ref = { id: string; version: number };
+export type Role = Ref & { required: boolean };
+export type Requirement = Panel & {
+  width: 'wide' | 'standard';
+  kind: 'integer' | 'decimal' | 'boolean' | 'text';
+  unit: string;
+  required: boolean;
 };
+export type Template = {
+  schema_version: 3;
+  title: string;
+  root_type: Ref;
+  component_type: Ref;
+  roles: Role[];
+  panels: Requirement[];
+};
+export type Definition =
+  | Template
+  | {
+      schema_version: 1 | 2;
+      title: string;
+      panels: Panel[];
+    };
 export interface Dashboard {
   dashboard_id: 'traction';
   revision: number;
@@ -19,7 +37,7 @@ export interface Dashboard {
   definition: Definition;
 }
 
-function record(
+export function record(
   value: unknown,
   keys: number,
 ): value is Record<string, unknown> {
@@ -68,24 +86,70 @@ export function isDashboard(v: unknown): v is Dashboard {
     return false;
   return isDefinition(v.definition);
 }
-export function isDefinition(d: unknown): d is Definition {
+function typeRef(x: unknown) {
+  return record(x, 2) && segment(x.id) && version(x.version);
+}
+
+export function isTemplate(d: unknown): d is Template {
+  if (
+    !record(d, 6) ||
+    d.schema_version !== 3 ||
+    !text(d.title) ||
+    !typeRef(d.root_type) ||
+    !typeRef(d.component_type)
+  )
+    return false;
+  const { roles, panels } = d;
   return (
-    record(d, 3) &&
-    (d.schema_version === 1 || d.schema_version === 2) &&
-    text(d.title) &&
-    Array.isArray(d.panels) &&
-    d.panels.length > 0 &&
-    d.panels.length <= 20 &&
-    d.panels.every(
+    Array.isArray(roles) &&
+    roles.length >= 1 &&
+    roles.length <= 8 &&
+    roles.every(
+      (r) =>
+        record(r, 3) &&
+        segment(r.id) &&
+        version(r.version) &&
+        typeof r.required === 'boolean',
+    ) &&
+    roles.some((r) => r.required) &&
+    new Set(roles.map((r) => r.id)).size === roles.length &&
+    Array.isArray(panels) &&
+    panels.length >= 1 &&
+    panels.length <= 20 &&
+    roles.length * panels.length <= 80 &&
+    panels.every(
       (p) =>
-        record(p, d.schema_version === 1 ? 3 : 4) &&
-        (d.schema_version === 1 ||
-          p.width === 'standard' ||
-          p.width === 'wide') &&
+        record(p, 7) &&
         text(p.label) &&
         segment(p.property_id) &&
-        version(p.version),
+        version(p.version) &&
+        (p.width === 'standard' || p.width === 'wide') &&
+        typeof p.required === 'boolean' &&
+        (p.unit === '' || text(p.unit)) &&
+        typeof p.kind === 'string' &&
+        ['integer', 'decimal', 'boolean', 'text'].includes(p.kind),
     )
+  );
+}
+export function isDefinition(d: unknown): d is Definition {
+  return (
+    isTemplate(d) ||
+    (record(d, 3) &&
+      (d.schema_version === 1 || d.schema_version === 2) &&
+      text(d.title) &&
+      Array.isArray(d.panels) &&
+      d.panels.length > 0 &&
+      d.panels.length <= 20 &&
+      d.panels.every(
+        (p) =>
+          record(p, d.schema_version === 1 ? 3 : 4) &&
+          (d.schema_version === 1 ||
+            p.width === 'standard' ||
+            p.width === 'wide') &&
+          text(p.label) &&
+          segment(p.property_id) &&
+          version(p.version),
+      ))
   );
 }
 
@@ -138,7 +202,21 @@ export function instant(ms: string) {
     : new Date(n).toISOString().replace('T', ' ').replace('Z', ' UTC');
 }
 
-export function snapshot(data: unknown, asset: Asset, panel: Panel) {
+export type Attribution = {
+  binding: string;
+  revision: string;
+  start: number;
+  end: number | null;
+  at: number;
+  known: number;
+  requirement: Requirement;
+};
+export function snapshot(
+  data: unknown,
+  asset: Asset,
+  panel: Panel,
+  expected?: Attribution,
+) {
   if (
     !record(data, 7) ||
     !counter(data.generation) ||
@@ -185,6 +263,21 @@ export function snapshot(data: unknown, asset: Asset, panel: Panel) {
     (quality !== 'good' && quality !== 'invalid' && quality !== 'uncertain')
   )
     return;
+  if (expected) {
+    const time = BigInt(c.event_at_ms);
+    if (
+      c.binding_id !== expected.binding ||
+      c.binding_revision !== expected.revision ||
+      time < expected.start ||
+      (expected.end !== null && time >= expected.end) ||
+      time > expected.at ||
+      BigInt(c.first_resolution_known_at_ms) > expected.known ||
+      !record(c.value, 2) ||
+      c.value.kind !== expected.requirement.kind ||
+      unit !== (expected.requirement.unit || null)
+    )
+      return;
+  }
   const exact = value(c.value);
   const age = BigInt(data.evaluated_at_ms) - BigInt(c.event_at_ms);
   if (
