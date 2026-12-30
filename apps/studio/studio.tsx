@@ -251,6 +251,7 @@ function Editor(props: {
             >
               {(v) => (
                 <CoordinatedView
+                  preview
                   scope={props.scope}
                   definition={v.layout}
                   catalogue={v}

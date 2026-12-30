@@ -229,6 +229,7 @@ export function Catalogue(props: {
                 edit={
                   c.selected()?.actions.includes('dashboards.edit') ?? false
                 }
+                alerts={c.selected()?.actions.includes('alerts.read') ?? false}
                 telemetry={
                   c.selected()?.actions.includes('telemetry.read') ?? false
                 }
@@ -236,9 +237,13 @@ export function Catalogue(props: {
               />
             ) : (
               <Traction
+                acknowledge={
+                  c.selected()?.actions.includes('alerts.acknowledge') ?? false
+                }
                 asset={asset}
                 read={c.read}
                 denied={c.denied}
+                alerts={c.selected()?.actions.includes('alerts.read') ?? false}
                 telemetry={
                   c.selected()?.actions.includes('telemetry.read') ?? false
                 }

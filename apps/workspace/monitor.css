@@ -179,3 +179,42 @@
   display: block;
   margin: 8px 0;
 }
+.queue {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.queue .row {
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.queue h3 {
+  margin: 0;
+  color: var(--accent);
+}
+.queue span,
+.queue p,
+.provenance {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.queue select {
+  max-width: 100%;
+  min-width: 0;
+}
+.alert-line {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.alert-line button {
+  margin-left: auto;
+}
+.provenance {
+  padding: 12px 0;
+}
+.provenance p,
+.queue p {
+  margin: 8px 0;
+}

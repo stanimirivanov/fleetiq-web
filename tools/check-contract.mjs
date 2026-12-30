@@ -149,4 +149,17 @@ assert.deepEqual(schemas.DashboardGauge.required, [
   'critical',
   'max',
 ]);
+const queue = '/api/v1/tenants/{tenant_id}/alerts';
+const lifecycle = queue + '/{rule_id}/revisions/{revision}';
+assert.equal(paths[queue].get.operationId, 'listAlerts');
+assert.ok(paths[lifecycle].get.responses[403]);
+assert.ok(paths[lifecycle + '/acknowledgement'].put.responses[409]);
+assert.deepEqual(schemas.AlertAcknowledgementRequest.required, [
+  'expected_version',
+]);
+assert.ok(
+  paths[
+    '/api/v1/tenants/{tenant_id}/assets/{asset_id}/properties/{property_id}/versions/{version}/interpretations/{interpretation}'
+  ].get.responses[404],
+);
 console.log('Verified pinned FleetIQ HTTP contract');

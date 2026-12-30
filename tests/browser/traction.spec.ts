@@ -812,3 +812,190 @@ test('table pages preserve equal timestamps and a decimal just below the critica
   await expect(table.getByRole('row')).toHaveCount(2);
   await expect(table.getByRole('table')).toContainText('105 °C');
 });
+
+const firing = {
+  rule_id: 'hot',
+  rule_revision: 2,
+  scope_asset_id: 'loco 41',
+  target_asset_id: 'motor',
+  version: '9007199254740993',
+  phase: 'firing',
+  selected: true,
+  candidate_since_ms: null,
+  last_event_at_ms: '1000',
+  latest_transition: {
+    version: '9007199254740993',
+    phase: 'firing',
+    event_at_ms: '999',
+    recorded_at_ms: '1000',
+    activation_generation: 1,
+    evidence: {
+      scope_asset_id: 'loco 41',
+      evaluation_id: 'evaluation',
+      output_index: 0,
+    },
+  },
+};
+const rule = {
+  kind: 'numeric-threshold-v1',
+  calculator: 'heat',
+  version: '1',
+  scope: 'loco 41',
+  target: 'motor',
+  output_property: 'temperature',
+  output_version: 1,
+  output_index: 0,
+  comparison: 'gt',
+  threshold: '110',
+  threshold_unit: '°C',
+  hold_ms: 0,
+  resolution: 'resolve_on_false',
+  resolve_after_ms: 0,
+};
+async function alertsPage(page: Page, ack: boolean) {
+  await setup(page, [
+    ...grants,
+    'alerts.read',
+    ...(ack ? ['alerts.acknowledge'] : []),
+  ]);
+  await page.route(saved, (r) => r.fulfill({ json: catalogueDoc(true) }));
+  await page.route(grouped, (r) =>
+    r.fulfill({ json: frameFor(r.request().postDataJSON()) }),
+  );
+  await page.route('**/alerts?*', (r) =>
+    r.fulfill({
+      json: {
+        alerts: [firing],
+        next_after: r.request().url().includes('after=') ? null : 'v1.ab',
+      },
+    }),
+  );
+  await page.route('**/alerts/hot/revisions/2', (r) =>
+    r.fulfill({ json: { alert: firing, definition: rule } }),
+  );
+  await open(page);
+  await page.getByRole('button', { name: 'Next alerts' }).click();
+  await page.getByRole('button', { name: 'Review hot' }).click();
+  await expect(page.getByText('Evaluation · evaluation')).toBeVisible();
+}
+test('alert read alone cannot acknowledge', async ({ page }) => {
+  await alertsPage(page, false);
+  await expect(page.getByRole('button', { name: 'Acknowledge' })).toHaveCount(
+    0,
+  );
+});
+for (const status of [200, 409, 403])
+  test(
+    'alert acknowledgement pins lifecycle version on ' + status,
+    async ({ page }) => {
+      let calls = 0;
+      await page.route('**/alerts/hot/revisions/2/acknowledgement', (r) => {
+        calls++;
+        expect(r.request().method()).toBe('PUT');
+        expect(r.request().headers()['x-fleetiq-csrf']).toBe('1');
+        expect(r.request().postDataJSON()).toEqual({
+          expected_version: firing.version,
+        });
+        return r.fulfill({
+          status,
+          json: {
+            version: firing.version,
+            actor_id: 'viewer',
+            recorded_at_ms: '2000',
+          },
+        });
+      });
+      await alertsPage(page, true);
+      expect(calls).toBe(0);
+      await page.getByRole('button', { name: 'Acknowledge' }).press('Enter');
+      await expect(
+        page
+          .getByText(
+            status === 200
+              ? /Acknowledged by viewer/
+              : status === 409
+                ? /Alert changed/
+                : /Access denied/,
+          )
+          .first(),
+      ).toBeVisible();
+      expect(calls).toBe(1);
+      await expect(
+        page.getByRole('button', { name: 'Acknowledge' }),
+      ).toHaveCount(0);
+    },
+  );
+test('exact interpretation review preserves the paused window and withholds inconsistent or missing evidence', async ({
+  page,
+}) => {
+  await page.route(grouped, (r) =>
+    r.fulfill({ json: frameFor(r.request().postDataJSON()) }),
+  );
+  let tries = 0;
+  await page.route('**/interpretations/v1.abcdef', (r) => {
+    tries++;
+    return r.fulfill(
+      tries === 3
+        ? { status: 404 }
+        : {
+            json: {
+              ...snapshot().items[0]?.change,
+              ...(tries === 2 ? { binding_id: 'other' } : {}),
+            },
+          },
+    );
+  });
+  const view = await livePage(page);
+  await view.getByRole('button', { name: 'Pause' }).click();
+  await view
+    .getByText(/Exact evidence/)
+    .first()
+    .click();
+  for (let i = 0; i < 3; i++) {
+    await view
+      .getByRole('button', { name: 'Review interpretation' })
+      .first()
+      .click();
+    await expect(
+      view
+        .getByText(i === 0 ? /Verified interpretation/ : /Evidence unavailable/)
+        .first(),
+    ).toBeVisible();
+    await view.getByRole('button', { name: 'Back to readings' }).click();
+    await expect(view.getByText('Paused', { exact: true })).toBeVisible();
+  }
+});
+
+test('alert queue permission is independent of telemetry and discards late details', async ({
+  page,
+}) => {
+  await setup(page, ['metadata.read', 'dashboards.read', 'alerts.read']);
+  await page.route(saved, (r) => r.fulfill({ json: catalogueDoc(true) }));
+  let queries = 0;
+  await page.route(grouped, (r) => {
+    queries++;
+    return r.fulfill({ status: 403 });
+  });
+  await page.route('**/alerts?*', (r) =>
+    r.fulfill({ json: { alerts: [firing], next_after: null } }),
+  );
+  let release!: () => void;
+  const hold = new Promise<void>((r) => {
+    release = r;
+  });
+  await page.route('**/alerts/hot/revisions/2', async (r) => {
+    await hold;
+    await r.fulfill({ json: { alert: firing, definition: rule } });
+  });
+  await open(page);
+  const sent = page.waitForRequest('**/alerts/hot/revisions/2');
+  await page.getByRole('button', { name: 'Review hot' }).click();
+  await sent;
+  await page.getByText('Back to equipment').click();
+  release();
+  await expect(
+    page.getByRole('button', { name: 'Open traction for Unit 41' }),
+  ).toBeVisible();
+  await expect(page.getByText(/Evaluation ·/)).toHaveCount(0);
+  expect(queries).toBe(0);
+});

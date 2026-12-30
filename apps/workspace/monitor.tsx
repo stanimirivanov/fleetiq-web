@@ -1,7 +1,9 @@
 /** @jsxImportSource solid-js */
 import { createSignal, For, Index, Show } from 'solid-js';
+import { Alerts } from './alerts.tsx';
 import { type Cell, key, type Series } from './frames.ts';
 import { createMonitor, type Range } from './monitor-state.ts';
+import { Provenance } from './provenance.tsx';
 import { Reading } from './reading.tsx';
 import type { Catalogue, View } from './traction-contract.ts';
 import { type Definition, instant } from './traction-contract.ts';
@@ -120,6 +122,7 @@ function Controls(props: { monitor: Monitor; close: () => void }) {
 }
 
 function Evidence(props: {
+  scope: Scope;
   cell: Cell;
   series: Series;
   select: (r: Range) => void;
@@ -197,6 +200,15 @@ function Evidence(props: {
                 <p>
                   Interpretation <code>{r().interpretation}</code>
                 </p>
+                <Show when={r().interpretation} keyed>
+                  {(_id) => (
+                    <Provenance
+                      scope={props.scope}
+                      cell={props.cell}
+                      reading={r()}
+                    />
+                  )}
+                </Show>
                 <Show
                   when={
                     s().readings.length &&
@@ -225,6 +237,7 @@ function Evidence(props: {
   );
 }
 function Instrument(props: {
+  scope: Scope;
   view: View | undefined;
   cell: Cell;
   monitor: Monitor;
@@ -285,7 +298,12 @@ function Instrument(props: {
           </>
         )}
       </Show>
-      <Evidence cell={props.cell} series={s()} select={m.select} />
+      <Evidence
+        scope={props.scope}
+        cell={props.cell}
+        series={s()}
+        select={m.select}
+      />
     </>
   );
 }
@@ -293,6 +311,7 @@ export function CoordinatedView(props: {
   scope: Scope;
   definition: Definition;
   catalogue?: Catalogue | undefined;
+  preview?: boolean;
   close: () => void;
 }) {
   let root!: HTMLElement;
@@ -311,6 +330,9 @@ export function CoordinatedView(props: {
             <p>{msg()}</p>
           </aside>
         )}
+      </Show>
+      <Show when={props.catalogue?.alerts}>
+        <Alerts scope={props.scope} preview={!!props.preview} />
       </Show>
       <Show when={m.cursor() !== undefined}>
         <p class="cutoff">
@@ -368,6 +390,7 @@ export function CoordinatedView(props: {
                   <Show when={m.series(cell())}>
                     {(series) => (
                       <Instrument
+                        scope={props.scope}
                         view={
                           props.catalogue?.views[
                             props.definition.panels.findIndex(
