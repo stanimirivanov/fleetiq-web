@@ -650,6 +650,7 @@ test('review a saved template and distribute the exact published bytes without t
   if (process.env.CAPTURE)
     await page
       .locator('.package')
+      .filter({ hasText: 'Review and publish' })
       .screenshot({ path: process.env.CAPTURE + '/release.png' });
   const event = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export package' }).click();
@@ -694,4 +695,179 @@ test('block altered exports and clear evidence on revoked distribution access', 
   await page.getByRole('button', { name: 'Refresh evidence' }).click();
   await expect(page.getByText(/Access denied/)).toBeVisible();
   await expect(page.getByText(digest)).toHaveCount(0);
+});
+
+const customer = ['metadata.read', 'dashboards.read'];
+test('customer approves an independent publisher fingerprint without a draft', async ({
+  page,
+}) => {
+  await page.route(path, (r) => r.fulfill({ status: 404 }));
+  await page.route(path + '/packages', (r) => {
+    expect(r.request().postDataJSON()).toEqual({
+      action: 'approve',
+      publisher: 'rail',
+      digest,
+    });
+    return r.fulfill({ json: { digest } });
+  });
+  await open(page, [...customer, 'dashboards.review']);
+  await page.getByText('Customer packages', { exact: true }).click();
+  await page.getByLabel('Verified publisher').fill('rail');
+  await page.getByLabel('Verified SHA-256').fill(digest);
+  await page.getByRole('button', { name: 'Approve fingerprint' }).click();
+  await expect(page.getByText(/Fingerprint approved/)).toBeVisible();
+  await expect(page.getByLabel('Offline package')).toHaveCount(0);
+});
+
+test('customer inspects exact bytes, installs without activation and rejects stale assignment', async ({
+  page,
+}) => {
+  await page.route(path, (r) => r.fulfill({ status: 404 }));
+  let installed = false;
+  let incompatible = true;
+  const events: string[] = [];
+  await page.route(path + '/packages', (r) => {
+    const cmd = r.request().postDataJSON();
+    expect(cmd.asset_id).toBe('loco-417');
+    if (cmd.action === 'library')
+      return r.fulfill({
+        json: {
+          installed: installed
+            ? [
+                {
+                  publisher: 'rail',
+                  revision: 2,
+                  digest,
+                  installer: 'local',
+                  installed_at_ms: 1791277202000,
+                },
+              ]
+            : [],
+          history: [],
+        },
+      });
+    if (cmd.action === 'resolve')
+      return r.fulfill({
+        json: { generation: 0, digest: null, manifest: null },
+      });
+    if (cmd.action === 'activate') {
+      expect(cmd.generation).toBe(0);
+      events.push('activate');
+      return r.fulfill({ status: 409 });
+    }
+    if (cmd.action !== 'preview') expect(cmd.file).toBe(file);
+    if (cmd.action === 'install') {
+      installed = true;
+      events.push('install');
+    }
+    return r.fulfill({
+      json: {
+        digest,
+        manifest,
+        reason: incompatible ? 'Required position absent' : '',
+      },
+    });
+  });
+  await open(page, [...customer, 'dashboards.install', 'dashboards.assign']);
+  await page.getByText('Customer packages', { exact: true }).click();
+  const input = page.getByLabel('Offline package');
+  const choose = (payload: string) =>
+    input.setInputFiles({
+      name: 'rail.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(payload),
+    });
+  await choose('x'.repeat(60001));
+  await expect(page.getByText(/60000 bytes/)).toBeVisible();
+  await choose(file);
+  await expect(page.getByText(/Required position absent/)).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Install package' }),
+  ).toHaveCount(0);
+  incompatible = false;
+  await choose(file);
+  await page.getByRole('button', { name: 'Install package' }).click();
+  await expect(page.getByText(/Installed without activation/)).toBeVisible();
+  expect(events).toEqual(['install']);
+  await page.getByRole('button', { name: /Preview rail/ }).click();
+  await expect(page.getByText(/First assignment/)).toBeVisible();
+  if (process.env.CAPTURE)
+    await page
+      .locator('.customer')
+      .screenshot({ path: process.env.CAPTURE + '/customer.png' });
+  await page.getByRole('button', { name: 'Activate on Unit north' }).click();
+  await expect(page.getByText(/Assignment conflict/)).toBeVisible();
+  expect(events).toEqual(['install', 'activate']);
+});
+
+test('preview the earlier release before rollback and explicitly retire an assignment', async ({
+  page,
+}) => {
+  await page.route(path, (r) => r.fulfill({ status: 404 }));
+  const previous = {
+    ...manifest,
+    revision: 1,
+    definition: { ...portable, title: 'Prior drive' },
+  };
+  const old = createHash('sha256')
+    .update(JSON.stringify(previous))
+    .digest('hex');
+  const history = [
+    {
+      generation: 2,
+      action: 'activate',
+      digest,
+      actor_id: 'specialist',
+      recorded_at_ms: 1791277202000,
+    },
+    {
+      generation: 1,
+      action: 'activate',
+      digest: old,
+      actor_id: 'specialist',
+      recorded_at_ms: 1791277201000,
+    },
+  ];
+  let current: {
+    generation: number;
+    manifest: typeof manifest | null;
+    digest: string | null;
+  } = { generation: 2, digest, manifest };
+  await page.route(path + '/packages', (r) => {
+    const cmd = r.request().postDataJSON();
+    if (cmd.action === 'library')
+      return r.fulfill({ json: { installed: [], history } });
+    if (cmd.action === 'resolve') return r.fulfill({ json: current });
+    if (cmd.action === 'preview')
+      return r.fulfill({
+        json: { digest: old, manifest: previous, reason: '' },
+      });
+    const rollback = cmd.action === 'rollback';
+    expect(cmd.generation).toBe(current.generation);
+    expect(cmd.digest).toBe(rollback ? old : undefined);
+    current = rollback
+      ? { generation: 3, digest: old, manifest: previous }
+      : { generation: 4, digest: null, manifest: null };
+    history.unshift({
+      ...cmd,
+      asset_id: undefined,
+      actor_id: 'local',
+      generation: current.generation,
+      digest: current.digest,
+      recorded_at_ms: 1791277205000,
+    });
+    return r.fulfill({ json: current });
+  });
+  await open(page, [...customer, 'dashboards.assign']);
+  await page.getByText('Customer packages', { exact: true }).click();
+  await page.getByRole('button', { name: 'Preview rollback to #1' }).click();
+  await expect(page.getByText('Prior drive')).toBeVisible();
+  await expect(page.getByText('Motor supply')).toBeVisible();
+  await page.getByRole('button', { name: 'Roll back on Unit north' }).click();
+  await expect(
+    page.getByText('Active · rail · Revision 1 · Assignment 3'),
+  ).toBeVisible();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Retire dashboard' }).click();
+  await expect(page.getByText('Retired · Assignment 4')).toBeVisible();
 });

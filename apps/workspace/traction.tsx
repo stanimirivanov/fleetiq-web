@@ -42,9 +42,18 @@ export function Traction(props: Scope & { close: () => void }) {
           </h2>
         </div>
         <Show when={board.document()}>
-          {(doc) => <span class="revision">Revision {doc().revision}</span>}
+          <span class="revision">Revision {board.document()?.revision}</span>
         </Show>
       </div>
+      <Show when={board.document()} keyed>
+        {(doc) =>
+          'generation' in doc && (
+            <p>
+              {doc.publisher} · Assignment {doc.generation}
+            </p>
+          )
+        }
+      </Show>
       <Show when={!props.telemetry && board.document()?.catalogue?.alerts}>
         <Alerts scope={props} preview={false} />
       </Show>
@@ -78,6 +87,7 @@ export function Traction(props: Scope & { close: () => void }) {
                 scope={props}
                 definition={doc.definition}
                 revision={doc.revision}
+                generation={'generation' in doc ? doc.generation : undefined}
                 catalogue={doc.catalogue}
                 close={() =>
                   doc.catalogue ? props.close() : setMonitor(false)

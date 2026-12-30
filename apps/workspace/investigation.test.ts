@@ -13,6 +13,9 @@ const v: Investigation = {
 };
 test('investigations are canonical bounded selection tuples', () => {
   expect(parse(fragment(v))).toEqual(v);
+  const pinned = { ...v, generation: 7 };
+  expect(parse(fragment(pinned))).toEqual(pinned);
+  expect(parse(fragment({ ...v, generation: 0 }))).toBeUndefined();
   for (const bad of [
     { tenant: '..' },
     { asset: '' },

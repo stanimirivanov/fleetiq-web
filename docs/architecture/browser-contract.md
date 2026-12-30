@@ -131,3 +131,13 @@ Open it in a signed-in Workspace. If sign-in is needed, reopen the link after th
 Web consumes [platform #832](https://github.com/stanimirivanov/fleetiq-platform/pull/832). Upgrade action readers before granting the five new dashboard actions. Studio posts closed commands to the traction dashboard's `packages` resource using the existing authenticated reader and browser mutation guard. An unchanged saved equipment template with a required signal is eligible for independent review. The approver checks the public text and dependencies. Keep private details out of names, instructions and IDs. The change note and actor evidence stay local.
 
 Publication binds the reviewed digest. Distribution requires a separate grant. The browser verifies the public manifest, publisher, revision and SHA-256 over exact UTF-8 bytes before download. Communicate the publisher and fingerprint over a separately authenticated channel. This transfer depends on that channel and the reviewers. It does not provide key-based signatures. Closing the review, changing the draft or leaving the equipment discards pending results.
+
+### Customer adoption
+
+Open **Customer packages** in Studio on the exact customer equipment. A local reviewer registers the verified publisher and digest. A different installer chooses the unchanged UTF-8 JSON file (1–60000 bytes). The client verifies the shape and hashes the exact bytes. Platform verifies approval and local compatibility again at installation and assignment. Installation leaves the viewer unchanged.
+
+Assigners can compare the current and proposed requirements, explicitly activate, preview rollback to a previously selected compatible file or retire. The recent list shows up to 20 installations and 20 events. A stale change requires refresh and review. Equipment assignments apply to the authorized tenant reader group. Other equipment, draft edits and telemetry rights remain independent.
+
+Open or refresh Workspace to read the current selection. Only a successful generation-zero response allows a draft lookup. A retired selection, denial or unavailable service never falls back to a draft. In-progress views keep their selected revision until reopened or refreshed. Version 1 investigation fragments keep the exact local draft. Version 2 appends the positive equipment assignment generation and requires a fresh exact match on both generation and revision. Neither link grants access or freezes observation history.
+
+Install the merged server and upgrade viewers before activation. Stop changes and retire or roll back affected assignments to recover. Retain readers for historical selections. A legacy viewer would ignore assignments.

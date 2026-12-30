@@ -6,6 +6,7 @@ export type Investigation = {
   tenant: string;
   asset: string;
   revision: number;
+  generation?: number | undefined;
   start: number;
   end: number;
   known: number;
@@ -24,7 +25,7 @@ export function fragment(v: Investigation) {
     prefix +
     encodeURIComponent(
       JSON.stringify([
-        1,
+        v.generation === undefined ? 1 : 2,
         v.tenant,
         v.asset,
         v.revision,
@@ -33,6 +34,7 @@ export function fragment(v: Investigation) {
         v.known,
         v.cursor,
         v.focus,
+        ...(v.generation === undefined ? [] : [v.generation]),
       ]),
     )
   );
@@ -62,11 +64,14 @@ export function parse(hash: string): Investigation | undefined {
     const raw: unknown = JSON.parse(
       decodeURIComponent(hash.slice(prefix.length)),
     );
-    if (!Array.isArray(raw) || raw.length !== 9) return;
+    if (!Array.isArray(raw)) return;
     const [format, tenant, asset, revision, start, end, known, cursor, focus] =
       raw;
     if (
-      format !== 1 ||
+      !(
+        (format === 1 && raw.length === 9) ||
+        (format === 2 && raw.length === 10 && version(raw[9]))
+      ) ||
       !segment(tenant) ||
       !segment(asset) ||
       !version(revision) ||
@@ -84,6 +89,7 @@ export function parse(hash: string): Investigation | undefined {
     )
       return;
     const result = {
+      ...(format === 2 ? { generation: raw[9] } : {}),
       tenant,
       asset,
       revision,
