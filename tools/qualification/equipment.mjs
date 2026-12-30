@@ -9,7 +9,11 @@ const first = (page) =>
 const boundary = Date.UTC(2026, 0, 15, 12);
 const type = (id) => ({ id, version: 1 });
 
-async function provision(post) {
+export async function provision(
+  post,
+  device = 'engine-north',
+  numbers = [417, 418, 419, 420, 423],
+) {
   const signals = [type('motor.temperature'), type('electrical.voltage')];
   await post('asset-types', {
     ...type('motor'),
@@ -29,7 +33,7 @@ async function provision(post) {
       external_identifiers: [],
     });
   }
-  for (const number of [417, 418, 419, 420, 423]) {
+  for (const number of numbers) {
     const root = 'LOC-' + number;
     await asset(root, 'locomotive');
     async function install(position, suffix, interval) {
@@ -51,7 +55,7 @@ async function provision(post) {
         const signal_id = id + '-' + property.id;
         await post('signal-bindings/' + signal_id + '/revisions/1', {
           source: {
-            device_asset_id: 'engine-north',
+            device_asset_id: device,
             endpoint_id: 'can-primary',
             signal_id,
           },
@@ -71,7 +75,7 @@ async function provision(post) {
   }
 }
 
-async function author(admin) {
+export async function author(admin) {
   let telemetry = 0;
   admin.on('request', (req) => {
     if (
@@ -204,13 +208,25 @@ export async function qualifyEquipment({
   await back();
   await show(417);
   await revoke();
-  const denial = viewer.waitForResponse((r) =>
-    r.url().endsWith('/assets/LOC-417'),
+  // Assignment resolution now rechecks metadata before any draft or asset lookup.
+  let fallback = false;
+  viewer.on('request', (req) => {
+    if (
+      req.url().endsWith('/assets/LOC-417') ||
+      req.url().endsWith('/dashboards/traction')
+    )
+      fallback = true;
+  });
+  const denial = viewer.waitForResponse(
+    (r) =>
+      r.url().endsWith('/dashboards/traction/packages') &&
+      r.request().postDataJSON().action === 'resolve',
   );
   await button(viewer, 'Refresh dashboard').click();
   expect((await denial).status()).toBe(403);
   await expect(viewer.getByText(/Access denied/)).toBeVisible();
   await expect(report(viewer)).toHaveCount(0);
+  expect(fallback).toBe(false);
   await expect(viewer.locator('.measurement')).toHaveCount(0);
   console.log('Revoking metadata access cleared compatibility and readings.');
 }

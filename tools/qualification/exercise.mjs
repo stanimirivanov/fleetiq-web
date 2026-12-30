@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { qualifyDistribution } from './distribution.mjs';
 import { qualifyEquipment } from './equipment.mjs';
 import { qualifyIncident } from './incident.mjs';
 import { authority } from './issuer.mjs';
@@ -69,7 +70,8 @@ export async function exercise(browser, origin, project, mode) {
       tenant_id: id,
       initial_administrator_actor_id: 'installer',
     });
-    const supported = id === 'north' ? properties : [];
+    const supported =
+      id === 'north' || mode === 'distribution' ? properties : [];
     for (const property of supported) {
       await post(admin, `${tenant(id)}/properties`, property);
     }
@@ -88,6 +90,7 @@ export async function exercise(browser, origin, project, mode) {
       asset_type: type,
       external_identifiers: [],
     });
+    if (mode === 'distribution' && id === 'north') continue;
     await grant(admin, id, 'grant', 'metadata.read');
     await grant(admin, id, 'grant', 'alerts.read');
     await grant(admin, id, 'grant', 'dashboards.read');
@@ -95,8 +98,18 @@ export async function exercise(browser, origin, project, mode) {
   console.log('Two tenants and two equipment records provisioned.');
   await grant(admin, 'north', 'grant', 'dashboards.create', 'installer');
   await grant(admin, 'north', 'grant', 'dashboards.edit', 'installer');
-  await grant(admin, 'north', 'grant', 'telemetry.read');
+  if (mode !== 'distribution')
+    await grant(admin, 'north', 'grant', 'telemetry.read');
   project();
+  if (mode === 'distribution') {
+    return qualifyDistribution({
+      admin,
+      signIn: (actor) => signIn(browser, origin, actor),
+      post: (path, body) => post(admin, path, body),
+      grant: (id, action, actor) => grant(admin, id, 'grant', action, actor),
+      project,
+    });
+  }
   if (mode === 'equipment') {
     await grant(admin, 'north', 'grant', 'dashboards.read', 'installer');
     const openViewer = () => signIn(browser, origin, 'viewer');

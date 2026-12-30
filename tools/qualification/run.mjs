@@ -117,9 +117,14 @@ try {
     origin,
     (fixture = 'traction') => {
       if (
-        !['traction', 'equipment', 'delayed', 'load', 'incident'].includes(
-          fixture,
-        )
+        ![
+          'traction',
+          'equipment',
+          'delayed',
+          'load',
+          'incident',
+          'distribution',
+        ].includes(fixture)
       )
         throw Error('Unknown fixture');
       stage = 'synthetic history';
@@ -148,11 +153,13 @@ try {
       });
       stage = 'dashboard journey';
     },
-    process.argv.includes('--equipment')
-      ? 'equipment'
-      : process.argv.includes('--studio')
-        ? 'studio'
-        : 'viewer',
+    process.argv.includes('--distribution')
+      ? 'distribution'
+      : process.argv.includes('--equipment')
+        ? 'equipment'
+        : process.argv.includes('--studio')
+          ? 'studio'
+          : 'viewer',
   );
   console.log('Qualification passed');
 } catch (error) {
