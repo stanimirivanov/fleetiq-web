@@ -94,6 +94,9 @@ async function setup(page: Page, actions = grants) {
       },
     });
   });
+  await page.route(saved + '/packages', (r) =>
+    r.fulfill({ json: { generation: 0, digest: null, manifest: null } }),
+  );
   await page.route(saved, (r) => r.fulfill({ json: doc }));
   await page.goto('/');
   await page.getByLabel('Tenant', { exact: true }).selectOption('north');
@@ -386,6 +389,7 @@ test('resolves installed motors at both sides of replacement, withholds mismatch
           next_after: null,
         },
       });
+    if (path === 'dashboards/traction/packages') return route.fallback();
     if (path === 'dashboards/traction')
       return route.fulfill({ json: { ...doc, definition: motorTemplate } });
     if (deny) return route.fulfill({ status: 403 });
@@ -1114,4 +1118,104 @@ test('untrusted links reject malformed or wrong revisions and cancel a late read
   await expect(page.getByLabel('Tenant', { exact: true })).toBeVisible();
   await expect(page.getByText('Shared investigation')).toHaveCount(0);
   expect(queries).toBe(0);
+});
+
+const active = {
+  generation: 7,
+  digest: 'a'.repeat(64),
+  manifest: {
+    format: 1,
+    dashboard_id: 'traction',
+    revision: 8,
+    publisher: 'rail',
+    definition: { ...motorTemplate, title: 'Installed drive' },
+  },
+};
+test('assignment lookup fails closed, retirement does not restore a draft and only generation zero permits fallback', async ({
+  page,
+}) => {
+  await setup(page, grants.slice(0, 2));
+  let reads = 0;
+  await page.route(saved, (r) => {
+    reads++;
+    return r.fulfill({ json: doc });
+  });
+  let step = 0;
+  await page.route(saved + '/packages', (r) => {
+    expect(r.request().postDataJSON()).toEqual({
+      action: 'resolve',
+      asset_id: 'loco 41',
+      generation: 0,
+    });
+    step++;
+    if (step === 1) return r.fulfill({ status: 500 });
+    if (step === 2) return r.fulfill({ json: { ...active, manifest: null } });
+    if (step === 3) return r.fulfill({ json: active });
+    if (step === 4)
+      return r.fulfill({
+        json: { generation: 8, manifest: null, digest: null },
+      });
+    return r.fulfill({ json: { generation: 0, manifest: null, digest: null } });
+  });
+  await open(page);
+  const refresh = page.getByRole('button', { name: 'Refresh dashboard' });
+  for (const message of [
+    /Assignment unavailable/,
+    /Assignment unavailable/,
+    /rail · Assignment 7/,
+    /Dashboard retired/,
+  ]) {
+    await expect(page.getByText(message)).toBeVisible();
+    expect(reads).toBe(0);
+    await refresh.click();
+  }
+  await expect(page.getByText('Traction monitoring')).toBeVisible();
+  expect(reads).toBe(1);
+});
+
+test('shared assignment links request the exact earlier generation and reject substitutions', async ({
+  page,
+}) => {
+  await setup(page);
+  const link =
+    '/#investigation=' +
+    encodeURIComponent(
+      JSON.stringify([
+        2,
+        'north',
+        'loco 41',
+        8,
+        1000,
+        2000,
+        1999,
+        null,
+        null,
+        7,
+      ]),
+    );
+  await page.route('**/assets/loco%2041', (r) =>
+    r.fulfill({
+      json: {
+        tenant_id: 'north',
+        id: 'loco 41',
+        asset_type: { id: 'vehicle', version: 1 },
+        name: 'Unit 41',
+      },
+    }),
+  );
+  let exact = true;
+  await page.route(saved + '/packages', (r) => {
+    expect(r.request().postDataJSON().generation).toBe(7);
+    return r.fulfill({ json: exact ? active : { ...active, generation: 8 } });
+  });
+  await page.goto(link);
+  await expect(
+    page.getByRole('heading', { name: /Installed drive/ }),
+  ).toBeVisible();
+  exact = false;
+  await page.goto(link);
+  await expect(
+    page.getByRole('heading', { name: /Installed drive/ }),
+  ).toHaveCount(0);
+  await expect(page.getByText(/unavailable/i).first()).toBeVisible();
 });

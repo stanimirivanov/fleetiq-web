@@ -315,6 +315,7 @@ export function CoordinatedView(props: {
   catalogue?: Catalogue | undefined;
   preview?: boolean;
   revision?: number;
+  generation?: number | undefined;
   initial?: Investigation | undefined;
   close: () => void;
 }) {
@@ -335,6 +336,7 @@ export function CoordinatedView(props: {
               tenant: props.scope.asset.tenant_id,
               asset: props.scope.asset.id,
               revision: revision(),
+              generation: props.generation,
               start: m.range()?.start ?? 0,
               end: m.range()?.end ?? 0,
               known: m.known(),

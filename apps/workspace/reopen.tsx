@@ -4,6 +4,7 @@ import { createReader } from './catalogue.ts';
 import { type Asset, isAssets, isTenants } from './contract.ts';
 import { type Investigation, parse } from './investigation.ts';
 import { CoordinatedView } from './monitor.tsx';
+import { assigned, selection } from './packages.ts';
 import { dashboard } from './traction-contract.ts';
 import type { Scope } from './traction-controller.ts';
 
@@ -40,12 +41,18 @@ async function resolve(
     if (!isAssets(data, link.tenant)) return;
     const asset: Asset | undefined = data.assets[0];
     if (!asset || asset.id !== link.asset) return;
-    const board = await read(
-      root + '/dashboards/traction/revisions/' + link.revision,
-      signal,
-    );
-    if (!board || signal.aborted || board.code !== 200) return;
-    const doc = dashboard(board.value);
+    let doc: ReturnType<typeof dashboard | typeof assigned>;
+    if (link.generation) {
+      const scope = { asset, read, telemetry: true, denied: () => undefined };
+      doc = assigned(await selection(scope, signal, link.generation));
+    } else {
+      const board = await read(
+        root + '/dashboards/traction/revisions/' + link.revision,
+        signal,
+      );
+      if (!board || signal.aborted || board.code !== 200) return;
+      doc = dashboard(board.value);
+    }
     if (!doc || doc.revision !== link.revision) return;
     return {
       asset,
@@ -98,6 +105,9 @@ export function Reopen(props: {
             <p>
               {result.asset.tenant_id} · {result.asset.name} · {result.asset.id}
             </p>
+            <Show when={selection?.generation}>
+              <p>Assignment {selection?.generation}</p>
+            </Show>
             <p>
               Dynamic selection · corrections and retention can change these
               results.
@@ -113,6 +123,7 @@ export function Reopen(props: {
               }}
               definition={result.doc.definition}
               revision={result.doc.revision}
+              generation={selection?.generation}
               catalogue={result.doc.catalogue}
               initial={selection}
               close={props.close}

@@ -5,6 +5,7 @@ import {
   record,
   segment,
   type Template,
+  text,
   version,
 } from './traction-contract.ts';
 import type { Scope } from './traction-controller.ts';
@@ -64,4 +65,57 @@ export async function packageRequest(
     return;
   }
   return response;
+}
+
+export type Selection = {
+  generation: number;
+  digest: string | null;
+  manifest: Manifest | null;
+};
+export function isSelection(v: unknown): v is Selection {
+  return (
+    record(v, 3) &&
+    (version(v.generation) || v.generation === 0) &&
+    ((v.digest === null && v.manifest === null) ||
+      (v.generation !== 0 && fingerprint(v.digest) && isManifest(v.manifest)))
+  );
+}
+export async function selection(
+  scope: Scope,
+  signal: AbortSignal,
+  generation = 0,
+) {
+  const r = await packageRequest(scope, signal, {
+    action: 'resolve',
+    asset_id: scope.asset.id,
+    generation,
+  });
+  if (
+    r?.code !== 200 ||
+    !isSelection(r.value) ||
+    (generation && generation !== r.value.generation)
+  )
+    return;
+  return r.value;
+}
+export function assigned(v: Selection | undefined) {
+  if (!v?.manifest) return;
+  const m = v.manifest;
+  return {
+    revision: m.revision,
+    definition: template(m.definition),
+    catalogue: m.definition.schema_version === 4 ? m.definition : undefined,
+    publisher: m.publisher,
+    generation: v.generation,
+  };
+}
+
+export type Inspection = { digest: string; manifest: Manifest; reason: string };
+export function inspection(v: unknown, expected: string): v is Inspection {
+  return (
+    record(v, 3) &&
+    v.digest === expected &&
+    isManifest(v.manifest) &&
+    (v.reason === '' || text(v.reason))
+  );
 }

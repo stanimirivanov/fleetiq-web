@@ -428,3 +428,22 @@
   color: var(--text);
   user-select: all;
 }
+
+.customer .release {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.customer .change {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  max-width: 100%;
+  width: 100%;
+}
+.customer .dependencies {
+  width: 100%;
+}
+.customer small {
+  color: var(--muted);
+}

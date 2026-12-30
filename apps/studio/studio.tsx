@@ -4,6 +4,7 @@ import type { EditorScope } from '../workspace/equipment.tsx';
 import { CoordinatedView } from '../workspace/monitor.tsx';
 import { DashboardPanels } from '../workspace/traction.tsx';
 import { text } from '../workspace/traction-contract.ts';
+import { Customer } from './customer.tsx';
 import { createDraft, type Loaded, load } from './document.ts';
 import { Layout } from './layout.tsx';
 import { Release } from './release.tsx';
@@ -32,6 +33,17 @@ export function Studio(props: EditorScope) {
   onCleanup(() => request?.abort());
   return (
     <div class="studio">
+      <Show
+        when={props.actions.some((a) =>
+          [
+            'dashboards.review',
+            'dashboards.assign',
+            'dashboards.install',
+          ].includes(a),
+        )}
+      >
+        <Customer scope={props} />
+      </Show>
       <Show
         when={base()}
         keyed
@@ -118,7 +130,7 @@ function Editor(props: {
         </Show>
       </div>
       <p class="scope-note">
-        Saving changes the traction dashboard for all equipment in{' '}
+        Saving changes the traction draft for unassigned equipment in{' '}
         <strong>{props.scope.asset.tenant_id}</strong>.{' '}
         {d.equipment() ? 'Real equipment target' : 'Preview uses'}{' '}
         {props.scope.asset.name}.

@@ -1,5 +1,6 @@
 import { createSignal, onCleanup, onMount } from 'solid-js';
 import type { Asset } from './contract.ts';
+import { assigned, selection } from './packages.ts';
 import {
   dashboard,
   type Panel,
@@ -26,7 +27,8 @@ type Result = Data | string;
 const key = (panel: Panel) =>
   JSON.stringify([panel.property_id, panel.version]);
 export function createTraction(scope: Scope) {
-  const [document, setDocument] = createSignal<ReturnType<typeof dashboard>>();
+  const [document, setDocument] =
+    createSignal<ReturnType<typeof dashboard | typeof assigned>>();
   const [message, setMessage] = createSignal('Loading dashboard…');
   let controller: AbortController | undefined;
   function clear() {
@@ -41,6 +43,17 @@ export function createTraction(scope: Scope) {
     const asset = scope.asset;
     if (!segment(asset.tenant_id) || !segment(asset.id))
       return setMessage('Unsupported equipment identifier');
+    const current = await selection(scope, signal);
+    if (signal.aborted) return;
+    if (!current)
+      return setMessage('Assignment unavailable. Refresh to retry.');
+    if (current.generation > 0) {
+      const selected = assigned(current);
+      if (!selected) return setMessage('Dashboard retired for this equipment.');
+      setDocument(selected);
+      setMessage('');
+      return;
+    }
     const root = `tenants/${encodeURIComponent(asset.tenant_id)}`;
     const response = await scope.read(root + '/dashboards/traction', signal);
     if (!response || signal.aborted) return;
