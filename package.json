@@ -16,9 +16,10 @@
     "browser": "playwright test",
     "compare": "pnpm build:labs && LABS=1 pnpm browser",
     "measure": "pnpm build:labs && node tools/measure.mjs",
-    "build": "vite build apps/workspace && node tools/artifact.mjs",
+    "build": "vite build apps/workspace && vite build apps/studio && node tools/artifact.mjs",
     "preview": "vite preview apps/workspace",
     "dev": "vite apps/workspace",
+    "dev:studio": "vite apps/studio",
     "verify": "pnpm check && pnpm compare && pnpm build && pnpm browser",
     "qualify": "pnpm build && node tools/qualification/run.mjs"
   },

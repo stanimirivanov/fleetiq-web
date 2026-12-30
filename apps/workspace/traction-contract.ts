@@ -30,7 +30,7 @@ function record(
     Object.keys(value).length === keys
   );
 }
-function text(value: unknown): value is string {
+export function text(value: unknown): value is string {
   return (
     typeof value === 'string' &&
     value.trim() === value &&
@@ -46,7 +46,7 @@ function text(value: unknown): value is string {
     })
   );
 }
-function version(value: unknown): value is number {
+export function version(value: unknown): value is number {
   return (
     typeof value === 'number' &&
     Number.isInteger(value) &&

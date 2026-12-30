@@ -1,0 +1,390 @@
+import { expect, type Page, test } from '@playwright/test';
+
+test.use({ baseURL: 'http://127.0.0.1:45263' });
+const all = [
+  'metadata.read',
+  'dashboards.read',
+  'dashboards.create',
+  'dashboards.edit',
+  'telemetry.read',
+];
+const first = {
+  label: 'Supply voltage',
+  property_id: 'electrical.voltage',
+  version: 1,
+  width: 'standard',
+};
+const second = {
+  label: 'Motor temperature',
+  property_id: 'motor.temperature',
+  version: 2,
+  width: 'standard',
+};
+const initial = {
+  schema_version: 2,
+  title: 'Traction monitoring',
+  panels: [first, second],
+};
+function saved(definition: unknown = initial, revision = 1) {
+  return {
+    dashboard_id: 'traction',
+    revision,
+    recorded_at_ms: 1791277200000,
+    actor_id: 'specialist',
+    definition,
+  };
+}
+const path = '**/tenants/north/dashboards/traction';
+const write = path + '/revisions/*';
+const current = '**/properties/*/versions/*/current';
+async function open(page: Page, actions = all) {
+  await page.route('**/auth/session', (r) =>
+    r.fulfill({
+      json: { actor_id: 'specialist', expires_at_ms: Date.now() + 90000 },
+    }),
+  );
+  await page.route('**/me/tenants?*', (r) =>
+    r.fulfill({
+      json: {
+        tenants: ['north', 'south'].map((tenant_id) => ({
+          tenant_id,
+          actions,
+        })),
+        next_after: null,
+      },
+    }),
+  );
+  await page.route('**/tenants/*/assets?*', (r) => {
+    const tenant_id = r.request().url().includes('north') ? 'north' : 'south';
+    return r.fulfill({
+      json: {
+        assets: [
+          {
+            tenant_id,
+            id: 'loco-417',
+            name: 'Unit ' + tenant_id,
+            asset_type: { id: 'vehicle', version: 1 },
+          },
+        ],
+        next_after: null,
+      },
+    });
+  });
+  await page.route('**/asset-types/vehicle/versions/1', (r) =>
+    r.fulfill({
+      json: {
+        id: 'vehicle',
+        version: 1,
+        name: 'Locomotive',
+        supported_properties: [first, second].map((p) => ({
+          id: p.property_id,
+          version: p.version,
+        })),
+      },
+    }),
+  );
+  await page.route('**/properties/*/versions/*', (r) => {
+    const p = r.request().url().includes('voltage') ? first : second;
+    return r.fulfill({
+      json: {
+        id: p.property_id,
+        version: p.version,
+        name: p.label,
+        value_kind: 'integer',
+        canonical_unit: p === first ? 'volt' : 'degC',
+      },
+    });
+  });
+  await page.goto('/studio/');
+  await page
+    .getByLabel('Tenant', { exact: true })
+    .selectOption('north', { timeout: 4500 });
+  await page
+    .getByRole('button', { name: 'Design traction for Unit north' })
+    .click();
+}
+test('create an ordered draft, preview both widths, save and reopen the same definition', async ({
+  page,
+}) => {
+  let stored: ReturnType<typeof saved> | undefined;
+  await page.route(path, (r) =>
+    r.fulfill(stored ? { json: stored } : { status: 404 }),
+  );
+  await page.route(write, (r) => {
+    const req = r.request();
+    expect(req.method()).toBe('PUT');
+    expect(req.headers()['x-fleetiq-csrf']).toBe('1');
+    expect(req.url()).toMatch(/revisions\/1$/);
+    stored = saved(req.postDataJSON());
+    return r.fulfill({ json: { revision: 1 } });
+  });
+  await page.route(current, (r) => r.fulfill({ status: 404 }));
+  await open(page);
+  await page.getByRole('button', { name: 'Add Supply voltage' }).click();
+  await page
+    .getByRole('button', { name: 'Add Motor temperature' })
+    .press('Enter');
+  await page
+    .getByRole('button', { name: 'Move panel 2 earlier' })
+    .press('Enter');
+  await page.getByLabel('Panel 1 label').fill('Motor A');
+  await page.getByLabel('Panel 1 width').selectOption('wide');
+  await page.getByLabel('Dashboard title').fill('North traction');
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  await expect(page.locator('article h3')).toHaveText([
+    'Motor A',
+    'Supply voltage',
+  ]);
+  await expect(page.getByText('Property unavailable')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Narrow' }).click();
+  await page.getByRole('button', { name: 'Wide', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit layout' }).click();
+  await page.getByRole('button', { name: 'Save revision 1' }).click();
+  await expect(
+    page.getByText('Saved revision 1.', { exact: true }),
+  ).toBeVisible();
+  expect(stored?.definition).toEqual({
+    schema_version: 2,
+    title: 'North traction',
+    panels: [{ ...second, label: 'Motor A', width: 'wide' }, first],
+  });
+  await page.getByText('Back to equipment').click();
+  await page
+    .getByRole('button', { name: 'Design traction for Unit north' })
+    .click();
+  await expect(page.getByLabel('Panel 1 width')).toHaveValue('wide');
+  await expect(page.getByLabel('Dashboard title')).toHaveValue(
+    'North traction',
+  );
+});
+
+test('keyboard and drag controls, rebinding, validation and the panel limit', async ({
+  page,
+}) => {
+  await page.route(path, (r) => r.fulfill({ json: saved() }));
+  await open(page);
+  await page.setViewportSize({ width: 1366, height: 920 });
+  const label = page.getByLabel('Panel 1 label');
+  const submit = page.getByRole('button', { name: 'Save revision 2' });
+  await expect(submit).toBeDisabled();
+  await page
+    .getByRole('button', { name: 'Configure Panel 1' })
+    .dragTo(page.getByRole('region', { name: 'Panel 2', exact: true }), {
+      steps: 8,
+    });
+  await expect(label).toHaveValue(second.label);
+  await page
+    .getByLabel('Panel 1 signal')
+    .selectOption({ label: 'electrical.voltage · v1' });
+  await expect(page.getByLabel('Panel 1 signal')).toHaveValue('0');
+  await label.fill(' ');
+  await expect(submit).toBeDisabled();
+  await expect(page.getByText(/Check panel labels/)).toBeVisible();
+  await label.fill('Independent copy');
+  await page.getByText('Duplicate', { exact: true }).first().press('Enter');
+  await expect(page.getByLabel('Panel 2 label')).toHaveValue(
+    'Independent copy',
+  );
+  await page.getByText('Remove', { exact: true }).first().press('Enter');
+  await expect(page.getByLabel('Panel 2 label')).toHaveValue(first.label);
+  await page.getByLabel('Filter by signal ID').fill('voltage');
+  await expect(
+    page.getByRole('button', { name: 'Add Motor temperature' }),
+  ).toHaveCount(0);
+  for (let i = 2; i < 20; i++)
+    await page.getByText('Duplicate', { exact: true }).first().press('Enter');
+  await expect(
+    page.getByRole('button', { name: 'Add Supply voltage' }),
+  ).toBeDisabled();
+  await expect(
+    page.getByText('Duplicate', { exact: true }).first(),
+  ).toBeDisabled();
+  await expect(submit).toBeEnabled();
+});
+
+test('legacy saves require an edit and uncertain replies retry only the same successor', async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  await page.route(path, (r) =>
+    r.fulfill({
+      json: saved(
+        {
+          ...initial,
+          schema_version: 1,
+          panels: initial.panels.map(({ label, property_id, version }) => ({
+            label,
+            property_id,
+            version,
+          })),
+        },
+        7,
+      ),
+    }),
+  );
+  await page.route(write, (r) => {
+    expect(r.request().url()).toMatch(/revisions\/8$/);
+    requests.push(r.request().postData() ?? '');
+    return r.fulfill({ json: { revision: requests.length === 1 ? 9 : 8 } });
+  });
+  await open(page, ['dashboards.read', 'metadata.read', 'dashboards.edit']);
+  const button = page.getByRole('button', { name: 'Save revision 8' });
+  await expect(button).toBeDisabled();
+  await page.getByLabel('Dashboard title').fill('Revised');
+  await button.click();
+  await expect(page.getByLabel('Dashboard title')).toBeDisabled();
+  await page.getByRole('button', { name: 'Retry save' }).click();
+  await expect(page.getByText('Saved revision 8.')).toBeVisible();
+  expect(requests).toHaveLength(2);
+  expect(requests[0]).toBe(requests[1]);
+  expect(JSON.parse(requests[0] ?? '')).toEqual({
+    ...initial,
+    title: 'Revised',
+  });
+});
+
+test('concurrent revision never silently overwrites or drops a draft', async ({
+  page,
+}) => {
+  let count = 0;
+  await page.route(path, (r) =>
+    r.fulfill({
+      json: count ? saved({ ...initial, title: 'Other author' }, 2) : saved(),
+    }),
+  );
+  await page.route(write, (r) => {
+    count++;
+    return r.fulfill({ status: 409 });
+  });
+  await open(page);
+  const title = page.getByLabel('Dashboard title');
+  await title.fill('My local draft');
+  await page.getByText('Save revision 2').click();
+  await expect(page.getByText(/Another revision/)).toBeVisible();
+  await expect(title).toHaveValue('My local draft');
+  await expect(page.getByText('Save revision 2')).toBeDisabled();
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.getByRole('button', { name: 'Reload latest' }).click();
+  await expect(title).toHaveValue('My local draft');
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Reload latest' }).click();
+  await expect(title).toHaveValue('Other author');
+  expect(count).toBe(1);
+});
+
+test('create rights without edit and telemetry access cannot revise or request telemetry', async ({
+  page,
+}) => {
+  let reads = 0;
+  await page.route(current, (r) => {
+    reads++;
+    return r.fulfill({ status: 403 });
+  });
+  await page.route(path, (r) => r.fulfill({ json: saved() }));
+  await open(page, ['metadata.read', 'dashboards.read', 'dashboards.create']);
+  await expect(page.getByText('Telemetry access required')).toHaveCount(2);
+  await expect(page.getByText(/Read-only/)).toBeVisible();
+  await expect(page.getByText(/Save revision/)).toHaveCount(0);
+  expect(reads).toBe(0);
+});
+
+for (const status of [401, 403])
+  test('failed save clears the draft on ' + status, async ({ page }) => {
+    await page.route(path, (r) => r.fulfill({ json: saved() }));
+    await page.route(write, (r) => r.fulfill({ status }));
+    await open(page);
+    await page.getByLabel('Dashboard title').fill('Private draft');
+    await page.getByText('Save revision 2').click();
+    await expect(
+      page.getByText(
+        status === 403 ? 'Access denied. Grants refreshed.' : 'Session expired',
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(page.getByLabel('Dashboard title')).toHaveCount(0);
+    await expect(page.getByText('Supply voltage')).toHaveCount(0);
+  });
+
+test('a late save response cannot reopen a draft after a tenant change', async ({
+  page,
+}) => {
+  let release = () => {};
+  const pending = new Promise<void>((r) => {
+    release = r;
+  });
+  await page.route(path, (r) => r.fulfill({ json: saved() }));
+  await page.route(write, async (r) => {
+    await pending;
+    await r.fulfill({ json: { revision: 2 } });
+  });
+  await open(page);
+  await page.getByLabel('Dashboard title').fill('Private draft');
+  await page.getByText('Save revision 2').click();
+  await expect(page.getByText('Saving…')).toBeVisible();
+  await page.getByLabel('Tenant', { exact: true }).selectOption('south');
+  release();
+  await expect(page.getByText('Unit south')).toBeVisible();
+  await expect(page.getByLabel('Dashboard title')).toHaveCount(0);
+  await expect(page.getByText('Saved revision 2.')).toHaveCount(0);
+});
+
+test('Studio adapts to narrow displays and a dark theme', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route(path, (r) => r.fulfill({ json: saved() }));
+  await open(page);
+  await expect(
+    page.getByRole('button', { name: 'Add Supply voltage' }),
+  ).toBeEnabled();
+  for (const width of [1440, 1024, 768, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+    if (process.env.CAPTURE)
+      await page.screenshot({
+        path: process.env.CAPTURE + '/studio' + width + '.png',
+        fullPage: true,
+      });
+  }
+  await page.setViewportSize({ width: 1366, height: 840 });
+  await page.getByRole('button', { name: 'Use dark theme' }).click();
+  if (process.env.CAPTURE)
+    await page.screenshot({
+      path: process.env.CAPTURE + '/darkstudio.png',
+      fullPage: true,
+    });
+  expect(errors).toEqual([]);
+});
+
+test('invalid saved data cannot become a fresh draft and missing create access blocks writes', async ({
+  page,
+}) => {
+  let empty = false;
+  await page.route(path, (r) =>
+    r.fulfill(
+      empty ? { status: 404 } : { json: { ...saved(), dashboard_id: 'other' } },
+    ),
+  );
+  await open(page, ['dashboards.read', 'metadata.read', 'dashboards.edit']);
+  await expect(page.getByText('Could not open the saved draft.')).toBeVisible();
+  empty = true;
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText(/Creation access is required/)).toBeVisible();
+  await expect(page.getByLabel('Dashboard title')).toHaveCount(0);
+});
+
+test('preview denial removes both the unsaved draft and the editor', async ({
+  page,
+}) => {
+  await page.route(path, (r) => r.fulfill({ json: saved() }));
+  await page.route(current, (r) => r.fulfill({ status: 403 }));
+  await open(page);
+  await page.getByLabel('Dashboard title').fill('Sensitive title');
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  await expect(
+    page.getByText('Access denied. Grants refreshed.'),
+  ).toBeVisible();
+  await expect(page.getByText('Sensitive title')).toHaveCount(0);
+  await expect(page.getByRole('article')).toHaveCount(0);
+});
